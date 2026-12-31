@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Empire — Vom Keller-PC zum Rechenzentrum</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#11151f; --panel2:#161b28; --line:#232a3a;
+    --txt:#d7dce6; --dim:#7d8798; --green:#2fd573; --red:#ff5d5d;
+    --accent:#4da3ff; --gold:#ffc94d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
+    font-family:'Segoe UI',system-ui,sans-serif;color:var(--txt);user-select:none}
+  canvas#gl{display:block}
+  .hidden{display:none !important}
+
+  /* ---------- Startmenü ---------- */
+  #menu{position:fixed;inset:0;background:radial-gradient(1200px 700px at 50% 30%,#141b2c,#07090f);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
+  #menu h1{font-size:52px;letter-spacing:2px;
+    background:linear-gradient(90deg,var(--gold),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menu h2{color:var(--dim);font-weight:400;margin:8px 0 36px;font-size:16px}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+    padding:12px 34px;font-size:16px;cursor:pointer;border-radius:8px;margin:5px;
+    transition:all .15s;letter-spacing:.5px}
+  .btn:hover{border-color:var(--accent);color:#fff;transform:translateY(-1px)}
+  .btn.primary{background:linear-gradient(90deg,#1b4d8f,#1f7a4d);border-color:#2f6ab0}
+  .btn:disabled{opacity:.4;cursor:default;transform:none}
+  #controls{margin-top:34px;color:var(--dim);font-size:13px;line-height:1.9;text-align:center}
+  #controls b{color:var(--txt);background:var(--panel2);border:1px solid var(--line);
+    padding:1px 7px;border-radius:4px;font-family:monospace}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+  #stats{position:absolute;top:14px;left:14px;background:rgba(13,17,26,.82);
+    border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-width:230px;backdrop-filter:blur(4px)}
+  #stats .row{display:flex;justify-content:space-between;gap:18px;font-size:14px;margin:3px 0}
+  #stats .row span:last-child{font-weight:600}
+  .green{color:var(--green)} .red{color:var(--red)} .gold{color:var(--gold)}
+  #money{font-size:20px}
+  #news{position:absolute;top:14px;right:14px;max-width:340px;background:rgba(13,17,26,.82);
+    border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;backdrop-filter:blur(4px)}
+  #news .headline{color:var(--gold);font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+  #newsItem{line-height:1.5}
+  #prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);
+    background:rgba(13,17,26,.85);border:1px solid var(--line);border-radius:8px;
+    padding:8px 18px;font-size:14px}
+  #prompt b{color:var(--gold);font-family:monospace}
+  #crosshair{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;
+    border-radius:50%;background:rgba(255,255,255,.75)}
+  #toasts{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);
+    display:flex;flex-direction:column;align-items:center;gap:6px}
+  .toast{background:rgba(13,17,26,.92);border:1px solid var(--line);border-radius:8px;
+    padding:8px 20px;font-size:14px;animation:tin .25s ease-out}
+  @keyframes tin{from{opacity:0;transform:translateY(12px)}to{opacity:1}}
+
+  /* ---------- Terminal ---------- */
+  #terminal{position:fixed;inset:0;background:rgba(5,7,11,.72);z-index:50;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+  #termWin{width:min(960px,94vw);height:min(640px,90vh);background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;
+    box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
+  #termHead{display:flex;align-items:center;padding:10px 16px;background:var(--panel2);
+    border-bottom:1px solid var(--line);gap:10px}
+  #termHead .dot{width:11px;height:11px;border-radius:50%}
+  #termHead .title{margin-left:8px;font-family:monospace;color:var(--dim);font-size:13px;flex:1}
+  #closeTerm{cursor:pointer;color:var(--dim);font-size:20px;padding:0 6px}
+  #closeTerm:hover{color:#fff}
+  #tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .tab{padding:11px 20px;cursor:pointer;color:var(--dim);font-size:14px;border-bottom:2px solid transparent}
+  .tab:hover{color:var(--txt)}
+  .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+  #termBody{flex:1;overflow-y:auto;padding:18px}
+  #termBody::-webkit-scrollbar{width:8px}
+  #termBody::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+
+  table.mkt{width:100%;border-collapse:collapse;font-size:14px}
+  table.mkt th{text-align:left;color:var(--dim);font-weight:500;font-size:12px;
+    text-transform:uppercase;letter-spacing:1px;padding:6px 8px;border-bottom:1px solid var(--line)}
+  table.mkt td{padding:8px;border-bottom:1px solid #1a2130}
+  table.mkt tr.sel td{background:rgba(77,163,255,.08)}
+  table.mkt .sym{font-weight:700}
+  table.mkt .name{color:var(--dim);font-size:12px}
+  .mini-btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+    padding:4px 12px;border-radius:5px;cursor:pointer;font-size:12px;margin:0 2px}
+  .mini-btn:hover{border-color:var(--accent)}
+  .mini-btn.buy:hover{border-color:var(--green)}
+  .mini-btn.sell:hover{border-color:var(--red)}
+  input.amt{width:76px;background:var(--bg);border:1px solid var(--line);color:var(--txt);
+    padding:4px 8px;border-radius:5px;font-size:13px;margin-right:4px}
+  #chartWrap{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}
+  #chartTitle{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+  #chartTitle .p{font-size:22px;font-weight:700}
+  #chart{width:100%;height:220px;display:block}
+
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    padding:14px 16px;margin-bottom:12px}
+  .card h3{font-size:15px;margin-bottom:4px}
+  .card .sub{color:var(--dim);font-size:12px;margin-bottom:8px}
+  .kv{display:flex;gap:22px;font-size:13px;color:var(--dim);margin:6px 0}
+  .kv b{color:var(--txt)}
+  select{background:var(--bg);border:1px solid var(--line);color:var(--txt);
+    padding:6px 10px;border-radius:5px;font-size:13px;width:100%}
+  .buildGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .buildPreview{background:var(--bg);border:1px solid var(--line);border-radius:8px;
+    padding:14px;font-size:14px;line-height:2}
+  .buildPreview .big{font-size:24px;font-weight:700}
+  .rigRow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .rigRow .nm{font-weight:600}
+  .tag{font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--dim)}
+  .tag.on{color:var(--green);border-color:var(--green)}
+  .progress{height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin-top:4px}
+  .progress>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--green))}
+
+  .hint{color:var(--dim);font-size:12px;line-height:1.7;margin-top:10px}
+  .goalbox{border:1px solid var(--gold);background:rgba(255,201,77,.06)}
+</style>
+</head>
+<body>
+
+<!-- Startmenü -->
+<div id="menu">
+  <h1>CRYPTO EMPIRE</h1>
+  <h2>Vom Keller-PC zum Rechenzentrum — Trade, Mine, Baue.</h2>
+  <button class="btn primary" id="btnNew">Neues Spiel</button>
+  <button class="btn" id="btnContinue">Spiel fortsetzen</button>
+  <div id="controls">
+    <b>W A S D</b> Bewegen &nbsp; <b>Maus</b> Umsehen &nbsp; <b>Shift</b> Sprinten<br>
+    <b>E</b> PC / Terminal benutzen &nbsp; <b>B</b> Bau- &amp; Shop-Menü &nbsp; <b>T</b> Markt-Terminal &nbsp; <b>Esc</b> Menü schließen
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="stats">
+    <div class="row" id="money"><span>💰 Bargeld</span><span class="gold">$0</span></div>
+    <div class="row"><span>📈 Depotwert</span><span id="depot">$0</span></div>
+    <div class="row"><span>⛏️ Mining-Einkommen</span><span id="income" class="green">$0/s</span></div>
+    <div class="row"><span>⚡ Stromkosten</span><span id="power" class="red">$0/s</span></div>
+    <div class="row"><span>🖥️ Hashrate</span><span id="hash">0 MH/s</span></div>
+  </div>
+  <div id="news">
+    <div class="headline">📡 Krypto-News</div>
+    <div id="newsItem">Markt wartet auf dich…</div>
+  </div>
+  <div id="prompt" class="hidden"><b>E</b> <span id="promptTxt"></span></div>
+  <div id="crosshair"></div>
+  <div id="toasts"></div>
+</div>
+
+<!-- Terminal -->
+<div id="terminal" class="hidden">
+  <div id="termWin">
+    <div id="termHead">
+      <div class="dot" style="background:#ff5f57"></div>
+      <div class="dot" style="background:#febc2e"></div>
+      <div class="dot" style="background:#28c840"></div>
+      <div class="title" id="termTitle">CryptoOS 1.0 — Termina</div>
+      <div id="closeTerm">✕</div>
+    </div>
+    <div id="tabs">
+      <div class="tab active" data-tab="trade">💹 Markt</div>
+      <div class="tab" data-tab="build">🖥️ PC bauen</div>
+      <div class="tab" data-tab="estate">🏗️ Ausbau</div>
+      <div class="tab" data-tab="rigs">⛏️ Anlagen</div>
+      <div class="tab" data-tab="help">❓ Hilfe</div>
+    </div>
+    <div id="termBody"></div>
+  </div>
+</div>
+
+<script src="./lib/three.min.js"></script>
+<script src="./game.js"></script>
+</body>
+</html>
