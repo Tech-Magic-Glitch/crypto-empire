@@ -48,6 +48,19 @@ $db->exec('CREATE TABLE IF NOT EXISTS market(
   trend REAL NOT NULL DEFAULT 0, trend_left INTEGER NOT NULL DEFAULT 0)');
 $db->exec('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)');
 $db->exec('CREATE TABLE IF NOT EXISTS news(t INTEGER NOT NULL, txt TEXT NOT NULL)');
+$db->exec('CREATE TABLE IF NOT EXISTS mp_rooms(
+  code TEXT PRIMARY KEY, host_uid INTEGER NOT NULL, created INTEGER NOT NULL)');
+$db->exec('CREATE TABLE IF NOT EXISTS mp_members(
+  code TEXT NOT NULL, uid INTEGER NOT NULL, name TEXT NOT NULL,
+  x REAL NOT NULL DEFAULT 0, z REAL NOT NULL DEFAULT 0, yaw REAL NOT NULL DEFAULT 0,
+  weapon INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL,
+  PRIMARY KEY(code, uid))');
+$db->exec('CREATE TABLE IF NOT EXISTS mp_chat(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL,
+  name TEXT NOT NULL, msg TEXT NOT NULL, t INTEGER NOT NULL)');
+$db->exec('CREATE TABLE IF NOT EXISTS mp_hits(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL,
+  target_uid INTEGER NOT NULL, by_name TEXT NOT NULL, amount REAL NOT NULL, t INTEGER NOT NULL)');
 
 /* ---------- Helpers ---------- */
 function out(array $a): never { echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; }
@@ -278,6 +291,107 @@ switch ($action) {
     }
     usort($lb, fn($a, $b) => $b['wealth'] <=> $a['wealth']);
     out(['ok' => true, 'list' => array_slice($lb, 0, 10)]);
+  }
+
+  /* ---------- Multiplayer (lokale Runde per Einladungscode) ---------- */
+
+  case 'mp_create': {
+    $u = currentUser(); if (!$u) fail('Nicht eingeloggt');
+    $code = str_pad((string)mt_rand(1000, 9999), 4);
+    $db->prepare('INSERT OR REPLACE INTO mp_rooms(code, host_uid, created) VALUES(?,?,?)')
+       ->execute([$code, (int)$u['id'], time()]);
+    $db->prepare('INSERT OR REPLACE INTO mp_members(code, uid, name, x, z, yaw, weapon, updated) VALUES(?,?,?,?,?,0,0,?)')
+       ->execute([$code, (int)$u['id'], $u['username'], 0, 6, time()]);
+    out(['ok' => true, 'code' => $code]);
+  }
+
+  case 'mp_join': {
+    $u = currentUser(); if (!$u) fail('Nicht eingeloggt');
+    $code = trim((string)($body['code'] ?? ''));
+    $st = $db->prepare('SELECT code FROM mp_rooms WHERE code = ?');
+    $st->execute([$code]);
+    if (!$st->fetch()) fail('Raum nicht gefunden');
+    $db->prepare('INSERT OR REPLACE INTO mp_members(code, uid, name, x, z, yaw, weapon, updated) VALUES(?,?,?,?,?,0,0,?)')
+       ->execute([$code, (int)$u['id'], $u['username'], 8, 6, time()]);
+    $db->prepare('INSERT INTO mp_chat(code, name, msg, t) VALUES(?,?,?,?)')
+       ->execute([$code, 'System', $u['username'] . ' ist beigetreten!', time()]);
+    out(['ok' => true, 'code' => $code]);
+  }
+
+  case 'mp_leave': {
+    $u = currentUser(); if (!$u) fail('Nicht eingeloggt');
+    $db->prepare('DELETE FROM mp_members WHERE uid = ?')->execute([(int)$u['id']]);
+    out(['ok' => true]);
+  }
+
+  case 'mp_state': {
+    $u = currentUser(); if (!$u) fail('Nicht eingeloggt');
+    $code = trim((string)($body['code'] ?? ''));
+    $x = (float)($body['x'] ?? 0); $z = (float)($body['z'] ?? 0);
+    $yaw = (float)($body['yaw'] ?? 0); $weapon = !empty($body['weapon']) ? 1 : 0;
+    $db->prepare('UPDATE mp_members SET x=?, z=?, yaw=?, weapon=?, updated=? WHERE code=? AND uid=?')
+       ->execute([$x, $z, $yaw, $weapon, time(), $code, (int)$u['id']]);
+    // Alte Mitglieder (30 s inaktiv) entfernen
+    $db->prepare('DELETE FROM mp_members WHERE code = ? AND updated < ?')
+       ->execute([$code, time() - 30]);
+    $st = $db->prepare('SELECT uid, name, x, z, yaw, weapon FROM mp_members WHERE code = ?');
+    $st->execute([$code]);
+    $players = $st->fetchAll(PDO::FETCH_ASSOC);
+    // Neue Treffer seit letztem Poll abholen
+    $st = $db->prepare('SELECT by_name, amount, t FROM mp_hits WHERE code = ? AND target_uid = ? AND t > ?');
+    $st->execute([$code, (int)$u['id'], time() - 10]);
+    $hits = $st->fetchAll(PDO::FETCH_ASSOC);
+    $st = $db->prepare('SELECT name, msg, t FROM mp_chat WHERE code = ? ORDER BY id DESC LIMIT 8');
+    $st->execute([$code]);
+    $chat = array_reverse($st->fetchAll(PDO::FETCH_ASSOC));
+    out(['ok' => true, 'players' => $players, 'hits' => $hits, 'chat' => $chat]);
+  }
+
+  case 'mp_shoot': {
+    $u = currentUser(); if (!$u) fail('Nicht eingeloggt');
+    $code = trim((string)($body['code'] ?? ''));
+    // Ziel per Name (Client kennt nur Namen) ODER uid
+    $targetUid = 0; $targetName = trim((string)($body['targetName'] ?? ''));
+    if ($targetName !== '') {
+      $st = $db->prepare('SELECT uid FROM mp_members WHERE code = ? AND name = ?');
+      $st->execute([$code, $targetName]);
+      $row = $st->fetch(PDO::FETCH_ASSOC);
+      if ($row) $targetUid = (int)$row['uid'];
+    } else {
+      $targetUid = (int)($body['target'] ?? 0);
+    }
+    if (!$targetUid) fail('Spieler nicht im Raum');
+    if ($targetUid === (int)$u['id']) fail('Selbstschuss? Nette Idee, aber nein.');
+    $st = $db->prepare('SELECT x, z FROM mp_members WHERE code = ? AND uid = ?');
+    $st->execute([$code, (int)$u['id']]);
+    $me = $st->fetch(PDO::FETCH_ASSOC);
+    $st = $db->prepare('SELECT x, z, name FROM mp_members WHERE code = ? AND uid = ?');
+    $st->execute([$code, $targetUid]);
+    $t = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$me || !$t) fail('Spieler nicht im Raum');
+    $dist = sqrt(($me['x'] - $t['x'])**2 + ($me['z'] - $t['z'])**2);
+    if ($dist > 20) fail('Ziel zu weit weg (' . round($dist) . ' m)');
+    $amount = 50.0;
+    $ts = getState($targetUid); $ms = getState((int)$u['id']);
+    if ($ts['money'] < $amount) { $amount = $ts['money']; }
+    if ($amount < 1) fail('Ziel hat kein Geld');
+    $ts['money'] -= $amount; $ms['money'] += $amount;
+    saveState($targetUid, $ts); saveState((int)$u['id'], $ms);
+    $db->prepare('INSERT INTO mp_hits(code, target_uid, by_name, amount, t) VALUES(?,?,?,?,?)')
+       ->execute([$code, $targetUid, $u['username'], $amount, time()]);
+    $db->prepare('INSERT INTO mp_chat(code, name, msg, t) VALUES(?,?,?,?)')
+       ->execute([$code, 'System', $u['username'] . ' hat ' . $t['name'] . ' getroffen (-$' . round($amount) . ')', time()]);
+    out(['ok' => true, 'amount' => $amount]);
+  }
+
+  case 'mp_chat': {
+    $u = currentUser(); if (!$u) fail('Nicht eingeloggt');
+    $code = trim((string)($body['code'] ?? ''));
+    $msg = trim(function_exists('mb_substr') ? mb_substr((string)($body['msg'] ?? ''), 0, 120) : substr((string)($body['msg'] ?? ''), 0, 120));
+    if ($msg === '') fail('Leere Nachricht');
+    $db->prepare('INSERT INTO mp_chat(code, name, msg, t) VALUES(?,?,?,?)')
+       ->execute([$code, $u['username'], $msg, time()]);
+    out(['ok' => true]);
   }
 
   default:

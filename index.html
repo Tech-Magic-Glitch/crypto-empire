@@ -182,6 +182,35 @@
   .tutStep{color:var(--dim);padding:2px 0;line-height:1.4}
   .tutStep.cur{color:var(--txt);font-weight:600}
   .tutStep.done{color:var(--green)}
+
+  /* ---------- Karte ---------- */
+  #mapOverlay{position:fixed;inset:0;background:rgba(5,8,18,.78);z-index:60;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+  #mapBig{background:#1c2438;border:2px solid var(--accent);border-radius:14px;
+    max-width:min(92vw,720px);width:92vw;aspect-ratio:1;height:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  #mapOverlay.hidden{display:none}
+
+  /* ---------- Pause-Menü ---------- */
+  #pauseMenu{position:fixed;inset:0;background:rgba(5,8,18,.82);z-index:70;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+  #pauseMenu.hidden{display:none}
+  #pauseBox{background:var(--panel);border:1px solid var(--accent);border-radius:16px;
+    padding:28px 32px;min-width:300px;text-align:center}
+  #pauseBox h2{margin:0 0 18px;color:var(--gold);letter-spacing:2px}
+  #pauseBox .btn{display:block;width:100%;margin-bottom:10px}
+  .setRow{display:flex;align-items:center;justify-content:space-between;gap:14px;
+    padding:8px 2px;font-size:13px;color:var(--dim);text-align:left}
+  .setRow input{width:18px;height:18px;accent-color:var(--gold)}
+
+  /* ---------- Querformat-Hinweis ---------- */
+  #rotateHint{position:fixed;inset:0;background:#0c101c;z-index:200;color:#fff;
+    display:none;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;font-size:18px;gap:14px;padding:30px}
+  #rotateHint .phone-rot{font-size:64px;animation:rot 2s ease-in-out infinite}
+  @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+  @media (orientation:portrait) and (pointer:coarse){
+    #rotateHint{display:flex}
+  }
 </style>
 </head>
 <body>
@@ -225,6 +254,7 @@
     <div class="ptabs">
       <button class="ptab on" id="phTabMkt">📈 Markt</button>
       <button class="ptab" id="phTabWallet">👛 Wallet</button>
+      <button class="ptab" id="phTabMap">🗺️ Karte</button>
     </div>
     <div id="phoneMarket">
       <div class="ptitle">Live-Markt</div>
@@ -234,6 +264,11 @@
     <div id="phoneWallet" class="hidden">
       <div class="ptitle">Wallet</div>
       <div id="phoneWalletBody"></div>
+    </div>
+    <div id="phoneMapWrap" class="hidden">
+      <div class="ptitle">Stadtkarte</div>
+      <canvas id="phoneMap" width="340" height="340" style="width:100%;border-radius:10px"></canvas>
+      <div class="sub" style="margin-top:6px">Rot = du · Gelb = Basis · Pink = Multiplayer-Spieler</div>
     </div>
     <div class="pbtns">
       <button class="mini-btn buy" id="phoneTrade">💹 Handeln</button>
@@ -251,6 +286,7 @@
     <button class="tbtn" id="btnB">🛒</button>
     <button class="tbtn" id="btnT">📱</button>
     <button class="tbtn" id="btnE" style="background:rgba(251,191,36,.5);border-color:#fbbf24">E</button>
+    <button class="tbtn" id="btnShoot" style="background:rgba(255,93,93,.5);border-color:#ff5d5d">🔫</button>
   </div>
 </div>
 
@@ -273,6 +309,30 @@
   <div id="toasts"></div>
 </div>
 
+<!-- Karte (M) -->
+<div id="mapOverlay" class="hidden"><canvas id="mapBig" width="720" height="720"></canvas></div>
+
+<!-- Pause-Menü (Esc) -->
+<div id="pauseMenu" class="hidden">
+  <div id="pauseBox">
+    <h2>⏸ PAUSE</h2>
+    <button class="btn primary" id="pmResume">▶ Weiterspielen</button>
+    <button class="btn" id="pmSave">💾 Speichern</button>
+    <button class="btn" id="pmQuit">🚪 Beenden (Hauptmenü)</button>
+    <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px">
+      <label class="setRow"><span>📡 Krypto-News anzeigen</span><input type="checkbox" id="setNews" checked></label>
+      <label class="setRow"><span>🎓 Tutorial anzeigen</span><input type="checkbox" id="setTut" checked></label>
+    </div>
+  </div>
+</div>
+
+<!-- Querformat-Hinweis (Handy) -->
+<div id="rotateHint">
+  <div class="phone-rot">📱</div>
+  <div><b>Bitte drehe dein Handy ins Querformat</b><br>
+  <span style="color:#9fb3d9;font-size:14px">Crypto Empire spielt sich im Querformat am besten.</span></div>
+</div>
+
 <!-- Terminal -->
 <div id="terminal" class="hidden">
   <div id="termWin">
@@ -289,6 +349,8 @@
       <div class="tab" data-tab="estate">🏗️ Ausbau</div>
       <div class="tab" data-tab="rigs">⛏️ Anlagen</div>
       <div class="tab" data-tab="wallet">👛 Wallet</div>
+      <div class="tab" data-tab="garage">🚗 Garage</div>
+      <div class="tab" data-tab="mp">🌐 Multiplayer</div>
       <div class="tab" data-tab="lb">🏆 Rangliste</div>
       <div class="tab" data-tab="help">❓ Hilfe</div>
     </div>
@@ -297,6 +359,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=6"></script>
+<script src="./game.js?v=7"></script>
 </body>
 </html>

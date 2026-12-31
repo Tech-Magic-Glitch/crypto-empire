@@ -100,6 +100,7 @@ function freshState() {
   return {
     money: 500, coins: {}, minedCoin: 'BTQ', gridLevel: 0, rigSeq: 1, playSeconds: 0,
     wallet: { addr:{}, txns: [] }, hw: false, tutorial: { step:0, claimed:false },
+    garage: [], activeCar: -1, weapon: false, settings: { news:true, tut:true },
     rigs: [ { id:0, name:'Starter-PC', starter:true,
       parts:{ cpu:0, ram:0, psu:0, gpu:1, count:1 }, hash:3, power:90 } ],
     buildings: [],
@@ -168,6 +169,7 @@ function tutCheck() {
 }
 function tutRender() {
   ensureTut();
+  if (state.settings && !state.settings.tut) { $('tutBox').classList.add('hidden'); return; }
   const t = state.tutorial;
   const box = $('tutBox');
   if (!box) return;
@@ -288,7 +290,13 @@ const SHOP = {
   techmart: { x:-30, z:34, name:'TechMart',      color:'#4da3ff', tab:'build',  label:'Hardware kaufen (PC bauen)' },
   boerse:   { x:  0, z:34, name:'BÖRSE',         color:'#ffc94d', tab:'trade',  label:'Kryptowährungen handeln' },
   bauamt:   { x: 30, z:34, name:'BAUAMT',        color:'#2fd573', tab:'estate', label:'Racks, Container & Stromnetz kaufen' },
+  autohaus: { x: 60, z:34, name:'AUTOHAUS',      color:'#ff7d95', tab:'garage', label:'Autos kaufen & fahren' },
 };
+const CARS = [
+  { name:'Rostlaube 500',  cost:2000,  speed:10, color:0xb0a23a },
+  { name:'Straßenblitz',   cost:8000,  speed:15, color:0x3a8ab0 },
+  { name:'Hyperion GT',    cost:25000, speed:22, color:0xd03a6a },
+];
 const starterPCPos = new THREE.Vector3(-8, 0, -4);
 const BOARD_POS = new THREE.Vector3(14, 0, 12);
 
@@ -607,9 +615,13 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') tryInteract();
   if (e.code === 'KeyT') togglePhone();
   if (e.code === 'KeyB') tryShopKey();
+  if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'KeyF') tryShoot();
   if (e.code === 'Escape') {
     if (terminalOpen) closeTerminal();
-    else $('phone').classList.remove('up');
+    else if ($('phone').classList.contains('up')) $('phone').classList.remove('up');
+    else if ($('mapOverlay').classList.contains('hidden') === false) $('mapOverlay').classList.add('hidden');
+    else togglePause();
   }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -679,6 +691,8 @@ if (IS_TOUCH) {
 
   $('btnJump').onclick = () => tryJump();
   $('btnE').onclick = () => { if (!terminalOpen) tryInteract(); };
+  const bShoot = $('btnShoot');
+  if (bShoot) bShoot.onclick = () => { if (!terminalOpen && $('menu').classList.contains('hidden')) tryShoot(); };
   $('btnT').onclick = () => togglePhone();
   $('btnB').onclick = () => tryShopKey();
   $('btnRun').onclick = () => {
@@ -688,7 +702,9 @@ if (IS_TOUCH) {
 }
 
 function updatePlayer(dt) {
+  if (paused) return;
   if (terminalOpen || $('menu').classList.contains('hidden') === false) return;
+  if (driving >= 0) { updateDriving(dt); return; }
   const sp = (keys['ShiftLeft'] || keys['ShiftRight'] || sprintToggle) ? 11 : 5.2;
   let dx = 0, dz = 0;
   if (keys['KeyW']) dz -= 1;
@@ -727,6 +743,7 @@ const interactables = [
   { pos: shopPos('techmart'),     r: 5,   label: 'TechMart betreten',         tab:'build',  from:'techmart' },
   { pos: shopPos('boerse'),       r: 5,   label: 'Börse betreten',            tab:'trade',  from:'boerse' },
   { pos: shopPos('bauamt'),       r: 5,   label: 'Bauamt betreten',           tab:'estate', from:'bauamt' },
+  { pos: shopPos('autohaus'),     r: 5,   label: 'Autohaus betreten',         tab:'garage', from:'autohaus' },
 ];
 function nearestInteractable() {
   let best = null, bd = 1e9;
@@ -738,12 +755,16 @@ function nearestInteractable() {
 }
 function tryInteract() {
   if (terminalOpen) return;
+  // Auto: einsteigen / aussteigen
+  if (driving >= 0) { exitCar(); return; }
+  const car = nearestCar();
+  if (car >= 0) { enterCar(car); return; }
   const it = nearestInteractable();
   if (it) openTerminal(it.tab, it.from);
 }
 function tryShopKey() {
   if (terminalOpen) { closeTerminal(); return; }
-  for (const key of ['techmart', 'bauamt']) {
+  for (const key of ['techmart', 'bauamt', 'autohaus']) {
     const p = shopPos(key);
     if (Math.hypot(player.x - p.x, player.z - p.z) < 7) {
       openTerminal(SHOP[key].tab, key);
@@ -764,6 +785,8 @@ function togglePhone() {
 let phonePage = 'mkt';
 $('phTabMkt').onclick = () => { phonePage = 'mkt'; updatePhone(); };
 $('phTabWallet').onclick = () => { phonePage = 'wallet'; updatePhone(); };
+const phTabMap = $('phTabMap');
+if (phTabMap) phTabMap.onclick = () => { phonePage = 'map'; updatePhone(); };
 $('phoneClose').onclick = () => $('phone').classList.remove('up');
 $('phoneTrade').onclick = () => {
   $('phone').classList.remove('up');
@@ -775,6 +798,9 @@ function updatePhone() {
   $('phTabWallet').classList.toggle('on', phonePage === 'wallet');
   $('phoneMarket').classList.toggle('hidden', phonePage !== 'mkt');
   $('phoneWallet').classList.toggle('hidden', phonePage !== 'wallet');
+  const phoneMapEl = $('phoneMap');
+  if (phoneMapEl) $('phoneMapWrap').classList.toggle('hidden', phonePage !== 'map');
+  if (phonePage === 'map' && phoneMapEl) drawMap(phoneMapEl);
   if (phonePage === 'wallet') {
     let total = 0, rows = '';
     for (const c of COINS) {
@@ -1091,6 +1117,8 @@ function renderTab() {
   else if (activeTab === 'estate') renderEstate(body);
   else if (activeTab === 'rigs') renderRigs(body);
   else if (activeTab === 'wallet') renderWallet(body);
+  else if (activeTab === 'garage') renderGarage(body);
+  else if (activeTab === 'mp') renderMP(body);
   else if (activeTab === 'lb') renderLeaderboard(body);
   else renderHelp(body);
 }
@@ -1246,7 +1274,13 @@ function renderBuild(body) {
         : '<div class="card" style="border-color:var(--gold)"><h3>🔐 Hardware-Wallet — Schutz vor Hacks</h3>'
         + '<div class="sub">Sichert alle deine Coins offline ab. Ohne sie können Hacker bei Crash-News 15 % deines Depots stehlen!</div>'
         + '<div class="rigRow"><span class="gold" style="font-size:20px;font-weight:700">$5.000</span>'
-        + '<button class="btn primary" id="btnHW">Kaufen</button></div></div>');
+        + '<button class="btn primary" id="btnHW">Kaufen</button></div></div>')
+    + (state.weapon
+        ? '<div class="card"><h3>🔫 Paintball-Waffe</h3><div class="sub" style="margin:0"><span class="tag on">AKTIV</span> Für lokale Multiplayer-Duelle: Ziel anvisieren, <b>F</b> drücken.</div></div>'
+        : '<div class="card" style="border-color:var(--red)"><h3>🔫 Paintball-Waffe — Multiplayer-Duelle</h3>'
+        + '<div class="sub">Ungefährliche Farbkugeln für lokale Runden. Treffer = Ziel zahlt dir $50. Maximale Reichweite 20 m.</div>'
+        + '<div class="rigRow"><span class="gold" style="font-size:20px;font-weight:700">$1.500</span>'
+        + '<button class="btn primary" id="btnWeapon">Kaufen</button></div></div>');
   const updatePrev = () => {
     const p = { cpu:+$('selCpu').value, ram:+$('selRam').value, psu:+$('selPsu').value, gpu:+$('selGpu').value, count:+$('selCount').value };
     const gpu = GPUS[p.gpu], cpu = CPUS[p.cpu], ram = RAMS[p.ram], psu = PSUS[p.psu];
@@ -1276,6 +1310,14 @@ function renderBuild(body) {
     state.hw = true;
     toast('🔐 Hardware-Wallet gekauft — dein Depot ist jetzt geschützt!', 'green');
     tutCheck();
+    renderTab();
+  };
+  const btnWpn = $('btnWeapon');
+  if (btnWpn) btnWpn.onclick = () => {
+    if (state.money < 1500) { toast('❌ Paintball-Waffe kostet $1.500!'); return; }
+    state.money -= 1500;
+    state.weapon = true;
+    toast('🔫 Paintball-Waffe gekauft — bereit für Multiplayer-Duelle! (F zum Schießen)', 'green');
     renderTab();
   };
   ['selCpu','selRam','selPsu','selGpu','selCount'].forEach(id => {
@@ -1457,6 +1499,8 @@ function serialize() {
     money: state.money, coins: state.coins, minedCoin: state.minedCoin,
     gridLevel: state.gridLevel, rigSeq: state.rigSeq, playSeconds: state.playSeconds,
     wallet: state.wallet, hw: !!state.hw,
+    garage: state.garage || [], weapon: !!state.weapon,
+    settings: state.settings || { news:true, tut:true },
     tutorial: state.tutorial || { step:0, claimed:false },
     rigs: state.rigs.map(r => ({ id:r.id, name:r.name, starter:r.starter, parts:r.parts, hash:r.hash, power:r.power })),
     buildings: state.buildings.map(b => ({ type:b.type })),
@@ -1471,6 +1515,9 @@ function applyServerState(s) {
   state.playSeconds = s.playSeconds ?? state.playSeconds;
   if (s.wallet) state.wallet = s.wallet;
   state.hw = !!s.hw;
+  state.garage = s.garage || [];
+  state.weapon = !!s.weapon;
+  state.settings = s.settings || { news:true, tut:true };
   state.tutorial = s.tutorial || state.tutorial;
   ensureWallet();
   ensureTut();
@@ -1478,6 +1525,7 @@ function applyServerState(s) {
   state.rigs = s.rigs ?? state.rigs;
   state.buildings = s.buildings ?? state.buildings;
   rebuildAllMeshes();
+  spawnGarageMeshes();
   void oldRigs; void oldB;
 }
 function saveLocal() {
@@ -1496,10 +1544,14 @@ function loadLocal() {
       rigs:d.rigs||[], buildings:d.buildings||[],
     });
     state.hw = !!d.hw;
+    state.garage = d.garage || [];
+    state.weapon = !!d.weapon;
+    state.settings = d.settings || { news:true, tut:true };
     state.tutorial = d.tutorial || { step:0, claimed:false };
     ensureWallet();
     ensureTut();
     rebuildAllMeshes();
+    spawnGarageMeshes();
     return true;
   } catch (e) { return false; }
 }
@@ -1569,6 +1621,7 @@ $('btnContinue').onclick = () => { if (!loadLocal()) { state = freshState(); reb
 function startGame() {
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  applySettings();
   wantLock();
   if (API.online && !API._polling) {
     API._polling = true;
@@ -1576,6 +1629,354 @@ function startGame() {
   }
   toast(API.user ? '🎮 Willkommen zurück, ' + API.user + '!' : '🎮 Viel Erfolg, Crypto-Tycoon!');
 }
+
+/* ============================================================
+   v7: Autos & Fahren · Karte · Multiplayer · Pause/Einstellungen
+   ============================================================ */
+
+/* ---------------- Autos: kaufen & fahren ---------------- */
+
+const carMeshes = [];   // parallel zu state.garage
+function buildCarMesh(type) {
+  const g = new THREE.Group();
+  const body = box(4.2, 0.9, 1.9, mat(type.color)); body.position.y = 0.55;
+  const cab = box(2.2, 0.7, 1.7, mat(0x141a24)); cab.position.set(-0.2, 1.3, 0);
+  g.add(body, cab);
+  for (const [wx, wz] of [[-1.4, 0.9], [-1.4, -0.9], [1.4, 0.9], [1.4, -0.9]]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 10), mat(0x14161c));
+    wheel.rotation.x = Math.PI/2;
+    wheel.position.set(wx, 0.38, wz);
+    g.add(wheel);
+  }
+  const ledM = new THREE.MeshBasicMaterial({ color:0xfff3c4 });
+  for (const wz of [0.6, -0.6]) {
+    const light = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.15), ledM);
+    light.position.set(2.11, 0.65, wz);
+    light.rotation.y = Math.PI/2;
+    g.add(light);
+  }
+  return g;
+}
+function spawnGarageMeshes() {
+  for (const m of carMeshes) worldGroup.remove(m);
+  carMeshes.length = 0;
+  state.garage.forEach((entry, i) => {
+    const mesh = buildCarMesh(CARS[entry.type]);
+    mesh.position.set(48 + (i % 4) * 6, 0, 26);
+    mesh.rotation.y = Math.PI/2;
+    worldGroup.add(mesh);
+    carMeshes.push(mesh);
+  });
+}
+function buyCar(type) {
+  const c = CARS[type];
+  if (state.money < c.cost) { toast('❌ Nicht genug Geld!'); return; }
+  state.money -= c.cost;
+  state.garage.push({ type });
+  spawnGarageMeshes();
+  toast('🚗 ' + c.name + ' gekauft! Es wartet vor dem Autohaus. (E zum Einsteigen)', 'green');
+}
+let driving = -1, carSpeed = 0;
+function nearestCar() {
+  let best = -1, bd = 4;
+  carMeshes.forEach((m, i) => {
+    const d = Math.hypot(player.x - m.position.x, player.z - m.position.z);
+    if (d < bd) { best = i; bd = d; }
+  });
+  return best;
+}
+function enterCar(i) {
+  driving = i;
+  carSpeed = 0;
+  toast('🚗 ' + CARS[state.garage[i].type].name + ': W/S fahren · A/D lenken · E aussteigen');
+}
+function exitCar() {
+  if (driving < 0) return;
+  const m = carMeshes[driving];
+  player.x = m.position.x + Math.cos(m.rotation.y) * 2.2;
+  player.z = m.position.z + Math.sin(m.rotation.y) * 2.2;
+  driving = -1; carSpeed = 0;
+  player.y = 1.65; player.onGround = true;
+}
+function updateDriving(dt) {
+  if (driving < 0) return;
+  const m = carMeshes[driving];
+  const type = CARS[state.garage[driving].type];
+  const accel = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 0.6 : 0) + (joy.active ? -joy.dy * 1.2 : 0);
+  carSpeed += accel * type.speed * dt;
+  carSpeed = Math.max(-type.speed*0.4, Math.min(type.speed, carSpeed));
+  carSpeed *= (1 - 1.2*dt);   // Rollwiderstand
+  const steer = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0) - (joy.active ? joy.dx : 0);
+  m.rotation.y += steer * dt * 1.8 * Math.min(1, Math.abs(carSpeed)/6) * Math.sign(carSpeed || 1);
+  m.position.x -= Math.sin(m.rotation.y) * carSpeed * dt;
+  m.position.z -= Math.cos(m.rotation.y) * carSpeed * dt;
+  m.position.x = Math.max(-340, Math.min(340, m.position.x));
+  m.position.z = Math.max(-340, Math.min(340, m.position.z));
+  player.x = m.position.x; player.z = m.position.z;
+  // Kamera hinter dem Auto
+  const back = 9;
+  camera.position.set(
+    m.position.x + Math.sin(m.rotation.y) * back,
+    4.2,
+    m.position.z + Math.cos(m.rotation.y) * back);
+  camera.lookAt(m.position.x, 1, m.position.z);
+}
+function renderGarage(body) {
+  if (termFrom !== 'autohaus') { lockedNotice(body, 'Autohaus', 'Autos'); return; }
+  ensureGar();
+  let html = '<div class="hint" style="margin:0 0 12px">Deine Autos parken vor dem Autohaus — <b>E</b> zum Einsteigen, dann W/S/A/D.</div>';
+  CARS.forEach((c, i) => {
+    const owned = state.garage.filter(g => g.type === i).length;
+    html += '<div class="card"><div class="rigRow"><div><h3>🚗 ' + c.name + '</h3>'
+      + '<div class="kv"><span>💨 <b>' + c.speed + ' m/s Topspeed</b></span><span>📦 <b>' + owned + 'x in Garage</b></span></div></div>'
+      + '<div style="text-align:right"><div class="gold" style="font-size:20px;font-weight:700">' + fmtMoney(c.cost) + '</div>'
+      + '<button class="btn primary" data-car="' + i + '" style="margin-top:8px">Kaufen</button></div></div></div>';
+  });
+  if (state.garage.length) html += '<div class="card"><h3>📍 Taschenhändler-Knopf</h3><div class="sub">Autos verkaufen? Wenn du auf dein geparktes Auto zeigst und <b>F</b> mit Paintball-Waffe drückst, passiert übrigens nichts. Autos sind endgültig — fahr schön!</div></div>';
+  body.innerHTML = html;
+  body.querySelectorAll('[data-car]').forEach(b => b.onclick = () => { buyCar(+b.dataset.car); renderTab(); });
+}
+function ensureGar() { if (!state.garage) state.garage = []; if (!state.settings) state.settings = { news:true, tut:true }; }
+
+/* ---------------- Karte (M / Smartphone) ---------------- */
+
+function drawMap(cv) {
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  g.fillStyle = '#1c2438'; g.fillRect(0, 0, W, H);
+  const S = W / 400;                 // Welt ±200
+  const px = x => (x + 200) * S, pz = z => (z + 200) * S;
+  // Straßen
+  g.fillStyle = '#3a4258';
+  const xs = [-150, -90, -30, 30, 90, 150], zs = [-98, -38, 22, 82, 142];
+  for (const z of zs) g.fillRect(0, pz(z) - 5*S/2, W, 10*S);
+  for (const x of xs) g.fillRect(px(x) - 5*S/2, 0, 10*S, H);
+  // Park
+  g.fillStyle = '#3f9142';
+  g.fillRect(px(-180) - 25*S, pz(52) - 25*S, 50*S, 50*S);
+  // Shops
+  for (const key of Object.keys(SHOP)) {
+    const s = SHOP[key];
+    g.fillStyle = s.color;
+    g.fillRect(px(s.x) - 5*S, pz(s.z + 5) - 5*S, 10*S, 10*S);
+    g.fillStyle = '#0c101c'; g.font = 'bold ' + Math.max(9, 9*S) + 'px Arial';
+    g.textAlign = 'center';
+    g.fillText(s.name, px(s.x), pz(s.z + 5) - 8*S);
+  }
+  // Basis
+  g.fillStyle = '#ffcb3d';
+  g.fillRect(px(0) - 12*S, pz(0) - 8*S, 24*S, 16*S);
+  g.fillStyle = '#0c101c'; g.font = 'bold ' + Math.max(9, 9*S) + 'px Arial';
+  g.fillText('BASIS', px(0), pz(0));
+  // Multiplayer-Spieler
+  if (MP.active) {
+    g.fillStyle = '#c77dff';
+    for (const uid in MP.avatars) {
+      const a = MP.avatars[uid];
+      g.beginPath(); g.arc(px(a.x), pz(a.z), 4*S, 0, 7); g.fill();
+    }
+  }
+  // Selbst (Pfeil)
+  const mx = px(Math.max(-200, Math.min(200, player.x))), mz = pz(Math.max(-200, Math.min(200, player.z)));
+  g.save();
+  g.translate(mx, mz);
+  g.rotate(-player.yaw);
+  g.fillStyle = '#ff5d5d';
+  g.beginPath();
+  g.moveTo(0, -7*S); g.lineTo(5*S, 6*S); g.lineTo(-5*S, 6*S);
+  g.closePath(); g.fill();
+  g.restore();
+}
+function toggleMap() {
+  const ov = $('mapOverlay');
+  if (ov.classList.contains('hidden')) {
+    ov.classList.remove('hidden');
+    drawMap($('mapBig'));
+  } else ov.classList.add('hidden');
+}
+$('mapOverlay').onclick = () => $('mapOverlay').classList.add('hidden');
+
+/* ---------------- Multiplayer (Einladungscode) ---------------- */
+
+const MP = { active:false, code:null, avatars:{}, pollTimer:null, busy:false };
+function nameSprite(name) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(10,14,26,.75)';
+  if (g.roundRect) { g.beginPath(); g.roundRect(28, 8, 200, 48, 12); g.fill(); }
+  else g.fillRect(28, 8, 200, 48);
+  g.fillStyle = '#fff'; g.font = 'bold 30px Arial'; g.textAlign = 'center';
+  g.fillText(name.slice(0, 14), 128, 42);
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true }));
+  sp.scale.set(3, 0.75, 1);
+  return sp;
+}
+function avatarColor(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return new THREE.Color().setHSL(h/360, 0.7, 0.55);
+}
+function syncAvatars(players) {
+  const me = players.find(p => +p.uid === 0) ; // uid 0 nie; echte uid unbekannt clientseitig
+  const seen = new Set();
+  for (const p of players) {
+    seen.add(p.name);
+    if (p.name === API.user) continue;
+    let a = MP.avatars[p.name];
+    if (!a) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.3, 10),
+        new THREE.MeshLambertMaterial({ color: avatarColor(p.name) }));
+      body.position.y = 0.85;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(0xe8c8a8));
+      head.position.y = 1.8;
+      const sp = nameSprite(p.name);
+      sp.position.y = 2.5;
+      g.add(body, head, sp);
+      worldGroup.add(g);
+      a = MP.avatars[p.name] = { mesh:g };
+    }
+    a.x = +p.x; a.z = +p.z;
+    a.mesh.position.set(+p.x, 0, +p.z);
+    a.mesh.rotation.y = +p.yaw;
+  }
+  for (const name in MP.avatars) {
+    if (!seen.has(name)) {
+      worldGroup.remove(MP.avatars[name].mesh);
+      delete MP.avatars[name];
+    }
+  }
+}
+async function mpLoop() {
+  if (!MP.active || MP.busy || !API.online) return;
+  MP.busy = true;
+  try {
+    const d = await API.post('mp_state', {
+      code: MP.code, x: player.x, z: player.z, yaw: player.yaw, weapon: state.weapon ? 1 : 0,
+    });
+    if (d.ok) {
+      syncAvatars(d.players || []);
+      for (const h of (d.hits || [])) {
+        toast('💥 ' + h.by_name + ' hat dich getroffen! -$' + Math.round(h.amount), 'red');
+      }
+      if (activeTab === 'mp' && terminalOpen) renderMPList(d);
+    }
+  } catch (e) {}
+  MP.busy = false;
+}
+function mpStart(code) { MP.active = true; MP.code = code; if (!MP.pollTimer) MP.pollTimer = setInterval(mpLoop, 1200); }
+function mpStop() {
+  MP.active = false; MP.code = null;
+  for (const n in MP.avatars) { worldGroup.remove(MP.avatars[n].mesh); delete MP.avatars[n]; }
+  if (MP.pollTimer) { clearInterval(MP.pollTimer); MP.pollTimer = null; }
+}
+async function renderMP(body) {
+  if (!API.online) {
+    body.innerHTML = '<div class="card" style="text-align:center;padding:40px"><h3>🌐 Multiplayer — nur Online</h3>'
+      + '<div class="sub" style="margin-top:10px">Für Multiplayer brauchst du den PHP-Server (bplaced) und einen Account. '
+      + 'Auf GitHub Pages spielst du offline.</div></div>';
+    return;
+  }
+  if (!MP.active) {
+    body.innerHTML = '<div class="card"><h3>🌐 Lokale Runde starten</h3>'
+      + '<div class="sub">Erstelle einen Raum und teile den 4-stelligen Code mit deinen Freunden — alle treffen sich an deiner Basis.</div>'
+      + '<button class="btn primary" id="mpCreate">🎮 Raum erstellen</button>'
+      + '<div style="margin-top:14px;display:flex;gap:8px">'
+      + '<input class="amt" id="mpCode" placeholder="Code" style="width:120px;text-align:center;font-size:16px">'
+      + '<button class="btn" id="mpJoin">Beitreten</button></div>'
+      + '<div class="hint">Die Einladung gilt pro Raum; wer drin ist, sieht alle anderen live laufen, kann chatten und (mit Paintball-Waffe) Duelle austragen.</div></div>';
+    $('mpCreate').onclick = async () => {
+      const d = await API.post('mp_create');
+      if (d.ok) { mpStart(d.code); toast('🌐 Raum erstellt — Code: ' + d.code, 'gold'); renderTab(); }
+      else toast('❌ ' + d.error);
+    };
+    $('mpJoin').onclick = async () => {
+      const d = await API.post('mp_join', { code: $('mpCode').value.trim() });
+      if (d.ok) { mpStart(d.code); toast('🌐 Raum ' + d.code + ' beigetreten!', 'green'); renderTab(); }
+      else toast('❌ ' + d.error);
+    };
+    return;
+  }
+  body.innerHTML = '<div class="card"><div class="rigRow"><div><h3>🌐 Raum aktiv</h3>'
+    + '<div style="font-size:34px;font-weight:700;letter-spacing:8px;color:var(--gold)">' + MP.code + '</div>'
+    + '<div class="sub">Teile diesen Code zum Einladen.</div></div>'
+    + '<button class="mini-btn sell" id="mpLeave" style="padding:8px 16px">Verlassen</button></div></div>'
+    + '<div class="card"><h3>👥 In der Runde</h3><div id="mpList" class="hint">Lade…</div></div>'
+    + '<div class="card"><h3>💬 Chat</h3><div id="mpChat" class="hint"></div>'
+    + '<div style="display:flex;gap:8px;margin-top:8px">'
+    + '<input class="amt" id="mpMsg" placeholder="Nachricht…" style="flex:1">'
+    + '<button class="mini-btn" id="mpSend">Senden</button></div></div>'
+    + (state.weapon
+        ? '<div class="card" style="border-color:var(--red)"><h3>🔫 Paintball-Waffe aktiv</h3>'
+        + '<div class="sub">Ziel anvisieren und <b>F</b> drücken (Handy: 🔫-Button). Treffer: Ziel zahlt dir $50. Max. 20 m Distanz.</div></div>'
+        : '<div class="hint">🔫 Für Duelle: Paintball-Waffe im TechMart kaufen ($1.500).</div>');
+  $('mpLeave').onclick = async () => { await API.post('mp_leave'); mpStop(); toast('👋 Raum verlassen'); renderTab(); };
+  $('mpSend').onclick = async () => {
+    const msg = $('mpMsg').value.trim();
+    if (!msg) return;
+    $('mpMsg').value = '';
+    await API.post('mp_chat', { code: MP.code, msg });
+    mpLoop();
+  };
+  mpLoop();
+}
+function renderMPList(d) {
+  const list = $('mpList'), chat = $('mpChat');
+  if (list) {
+    list.innerHTML = (d.players || []).map(p =>
+      '<div class="wrow"><span>' + (p.name === API.user ? '⭐ <b>' + p.name + ' (du)</b>' : '👤 ' + p.name)
+      + '</span><span>' + (p.weapon ? '🔫' : '') + '</span></div>').join('');
+  }
+  if (chat) {
+    chat.innerHTML = (d.chat || []).map(c =>
+      '<div class="wrow"><span><b style="color:var(--accent)">' + c.name + ':</b> ' + c.msg + '</span></div>').join('');
+  }
+}
+function tryShoot() {
+  if (terminalOpen || !state.weapon) return;
+  if (!MP.active) { toast('🔫 Die Paintball-Waffe wirkt nur im Multiplayer-Raum!'); return; }
+  // Nächstes Ziel: < 20 m, im Sichtkegel
+  let best = null, bd = 20;
+  for (const name in MP.avatars) {
+    const a = MP.avatars[name];
+    const dx = a.x - player.x, dz = a.z - player.z;
+    const d = Math.hypot(dx, dz);
+    if (d > bd || d < 0.5) continue;
+    const ang = Math.atan2(-dx, -dz) - player.yaw;
+    const norm = Math.atan2(Math.sin(ang), Math.cos(ang));
+    if (Math.abs(norm) < 0.7) { best = name; bd = d; }
+  }
+  if (!best) { toast('🎯 Kein Ziel in Reichweite/Sichtlinie'); return; }
+  API.post('mp_shoot', { code: MP.code, targetName: best }).then(d => {
+    if (d.ok) toast('🎯 Treffer auf ' + best + '! +$' + Math.round(d.amount), 'green');
+    else toast('❌ ' + d.error);
+  });
+}
+
+/* ---------------- Pause-Menü (Esc) + Einstellungen ---------------- */
+
+let paused = false;
+function togglePause() {
+  paused = !paused;
+  $('pauseMenu').classList.toggle('hidden', !paused);
+  if (paused) document.exitPointerLock();
+  else wantLock();
+  applySettings();
+}
+function applySettings() {
+  if (!state.settings) state.settings = { news:true, tut:true };
+  $('news').style.display = state.settings.news ? '' : 'none';
+  if (!state.settings.tut) $('tutBox').classList.add('hidden');
+}
+$('pmResume').onclick = () => togglePause();
+$('pmSave').onclick = () => { saveGame(); toast('💾 Gespeichert!', 'green'); };
+$('pmQuit').onclick = () => location.reload();
+$('setNews').onchange = () => { state.settings.news = $('setNews').checked; applySettings(); };
+$('setTut').onchange = () => { state.settings.tut = $('setTut').checked; applySettings(); };
+
+/* ---------------- Hardware: Paintball-Waffe im TechMart ---------------- */
 
 /* ---------------- Hauptschleife ---------------- */
 
@@ -1608,7 +2009,7 @@ function animate(now) {
   if (hudTimer > 0.25) { hudTimer = 0; updateHUD(lastInc, lastPow); tutRender(); }
 
   // Tag/Nacht
-  dayT = (dayT + dt / 240) % 1;
+  dayT = (dayT + dt / 480) % 1;
   const elev = Math.sin(dayT * Math.PI * 2);
   const dayF = Math.max(0, Math.min(1, elev * 2 + 0.3));
   const night = new THREE.Color(0x2b3a5c), dayC = new THREE.Color(0xa6d9ff);
@@ -1634,8 +2035,14 @@ function animate(now) {
 
   // Prompt
   if (!terminalOpen) {
-    const it = nearestInteractable();
-    if (it) { $('prompt').classList.remove('hidden'); $('promptTxt').textContent = it.label; }
+    let lbl = null;
+    if (driving >= 0) lbl = 'E — Aussteigen';
+    else {
+      const it = nearestInteractable();
+      if (it) lbl = it.label;
+      else if (nearestCar() >= 0) lbl = 'E — Einsteigen';
+    }
+    if (lbl) { $('prompt').classList.remove('hidden'); $('promptTxt').textContent = lbl; }
     else $('prompt').classList.add('hidden');
   } else $('prompt').classList.add('hidden');
 
