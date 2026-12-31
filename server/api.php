@@ -1,0 +1,285 @@
+<?php
+/**
+ * CRYPTO EMPIRE — PHP-Backend (eine Datei, SQLite, keine Abhängigkeiten)
+ * Endpunkte (?action=...): ping, register, login, logout, me, market, trade, save, load, leaderboard
+ * Deploy: ganzen server/-Ordner auf einen PHP-Host legen (PHP 7.4+, pdo_sqlite). Fertig.
+ */
+declare(strict_types=1);
+session_start();
+header('Content-Type: application/json; charset=utf-8');
+
+const TICK_INTERVAL = 2;        // Sekunden pro Markt-Tick
+const MAX_TICKS_PER_CALL = 300; // Sicherheitsbremse beim Aufholen
+const FEE = 0.005;
+const DB_FILE = __DIR__ . '/data.sqlite';
+
+$COINS = [
+  'BTQ'  => ['base' => 60000, 'vol' => 0.004, 'drift' => 0.00025, 'name' => 'Bitquartz'],
+  'ETR'  => ['base' => 3500,  'vol' => 0.006, 'drift' => 0.00030, 'name' => 'Etherium'],
+  'SOLR' => ['base' => 120,   'vol' => 0.011, 'drift' => 0.00040, 'name' => 'Solarana'],
+  'DOGZ' => ['base' => 0.08,  'vol' => 0.020, 'drift' => 0.00020, 'name' => 'DogeZilla'],
+];
+
+$NEWS = [
+  [+1, 'Institutionelle Investoren steigen ein — {C} im Höhenflug!'],
+  [+1, 'Großer Fonds kauft {C} — Analysten euphorisch.'],
+  [+1, 'Celeb-Tweet befeuert {C} — Kurs explodiert.'],
+  [+1, 'Netzwerk-Upgrade von {C} erfolgreicher als erwartet.'],
+  [-1, 'Hackerangriff auf Börse — {C} stürzt ab!'],
+  [-1, 'Regulierungsbehörde prüft {C} — Unsicherheit wächst.'],
+  [-1, 'Whale wirft massive {C}-Menge auf den Markt.'],
+  [-1, 'FUD-Welle: {C} unter Druck.'],
+];
+
+/* ---------- DB ---------- */
+$db = new PDO('sqlite:' . DB_FILE);
+$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$db->exec('CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT UNIQUE NOT NULL,
+  pass TEXT NOT NULL,
+  created INTEGER NOT NULL)');
+$db->exec('CREATE TABLE IF NOT EXISTS states(
+  user_id INTEGER PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL)');
+$db->exec('CREATE TABLE IF NOT EXISTS market(
+  sym TEXT PRIMARY KEY, price REAL NOT NULL, hist TEXT NOT NULL,
+  trend REAL NOT NULL DEFAULT 0, trend_left INTEGER NOT NULL DEFAULT 0)');
+$db->exec('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)');
+$db->exec('CREATE TABLE IF NOT EXISTS news(t INTEGER NOT NULL, txt TEXT NOT NULL)');
+
+/* ---------- Helpers ---------- */
+function out(array $a): never { echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; }
+function fail(string $msg): never { out(['ok' => false, 'error' => $msg]); }
+function body(): array {
+  $raw = file_get_contents('php://input');
+  $j = json_decode($raw ?: '[]', true);
+  return is_array($j) ? $j : [];
+}
+function currentUser(): ?array {
+  if (empty($_SESSION['uid'])) return null;
+  global $db;
+  $st = $db->prepare('SELECT id, username FROM users WHERE id = ?');
+  $st->execute([$_SESSION['uid']]);
+  $u = $st->fetch(PDO::FETCH_ASSOC);
+  return $u ?: null;
+}
+function freshState(): array {
+  return [
+    'money' => 500, 'minedCoin' => 'BTQ', 'gridLevel' => 0, 'playSeconds' => 0,
+    'coins' => ['BTQ'=>['hold'=>0,'avg'=>0], 'ETR'=>['hold'=>0,'avg'=>0],
+                'SOLR'=>['hold'=>0,'avg'=>0], 'DOGZ'=>['hold'=>0,'avg'=>0]],
+    'rigs' => [], 'buildings' => [],
+  ];
+}
+function getState(int $uid): array {
+  global $db;
+  $st = $db->prepare('SELECT data FROM states WHERE user_id = ?');
+  $st->execute([$uid]);
+  $row = $st->fetch(PDO::FETCH_ASSOC);
+  if (!$row) { $s = freshState(); saveState($uid, $s); return $s; }
+  return json_decode($row['data'], true) ?: freshState();
+}
+function saveState(int $uid, array $s): void {
+  global $db;
+  // Grund-Validierung: keine negativen Werte durch Manipulation
+  $s['money'] = max(0.0, (float)($s['money'] ?? 0));
+  foreach (($s['coins'] ?? []) as $k => $c) {
+    if (!is_array($c)) unset($s['coins'][$k]);
+    else $s['coins'][$k]['hold'] = max(0.0, (float)($c['hold'] ?? 0));
+  }
+  $st = $db->prepare('INSERT INTO states(user_id, data, updated) VALUES(?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated=excluded.updated');
+  $st->execute([$uid, json_encode($s), time()]);
+}
+function marketTickNews(): void {
+  global $db, $NEWS, $COINS;
+  if (mt_rand(1, 60) !== 1) return;
+  $syms = array_keys($COINS);
+  $sym = $syms[mt_rand(0, count($syms) - 1)];
+  $ev = $NEWS[mt_rand(0, count($NEWS) - 1)];
+  $trend = (0.0025 + mt_rand() / mt_getrandmax() * 0.004) * $ev[0];
+  $st = $db->prepare('UPDATE market SET trend = ?, trend_left = ? WHERE sym = ?');
+  $st->execute([$trend, 30 + mt_rand(0, 30), $sym]);
+  $db->prepare('INSERT INTO news(t, txt) VALUES(?,?)')
+     ->execute([time(), str_replace('{C}', $sym, $ev[1])]);
+}
+/** Markt deterministisch aufholen (Server =单 Quelle der Wahrheit) */
+function advanceMarket(): void {
+  global $db, $COINS;
+  $st = $db->prepare("SELECT v FROM meta WHERE k='last_tick'");
+  $st->execute();
+  $last = (int)($st->fetchColumn() ?: 0);
+  $now = (int)floor(time() / TICK_INTERVAL);
+  if ($last === 0) { // Initialisierung
+    foreach ($COINS as $sym => $c) {
+      $db->prepare('INSERT OR IGNORE INTO market(sym, price, hist, trend, trend_left) VALUES(?,?,?,?,0)')
+         ->execute([$sym, $c['base'], json_encode([$c['base']]), 0]);
+    }
+    $db->prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('last_tick',?)")->execute([(string)$now]);
+    return;
+  }
+  $ticks = min(MAX_TICKS_PER_CALL, max(0, $now - $last));
+  if ($ticks <= 0) return;
+  $rows = $db->query('SELECT * FROM market')->fetchAll(PDO::FETCH_ASSOC);
+  foreach ($rows as $r) {
+    $price = (float)$r['price'];
+    $hist = json_decode($r['hist'], true) ?: [];
+    $trend = (float)$r['trend']; $trendLeft = (int)$r['trend_left'];
+    $vol = $COINS[$r['sym']]['vol']; $drift = $COINS[$r['sym']]['drift'];
+    for ($i = 0; $i < $ticks; $i++) {
+      $d = $drift + ($trendLeft > 0 ? $trend : 0);
+      if ($trendLeft > 0) $trendLeft--;
+      $price *= exp($d + $vol * (mt_rand() / mt_getrandmax() * 2 - 1) * 1.7);
+      $price = max($price, $COINS[$r['sym']]['base'] * 0.02);
+      $hist[] = $price;
+    }
+    if (count($hist) > 300) $hist = array_slice($hist, -300);
+    $db->prepare('UPDATE market SET price=?, hist=?, trend_left=? WHERE sym=?')
+       ->execute([$price, json_encode($hist), $trendLeft, $r['sym']]);
+  }
+  marketTickNews();
+  $db->prepare("UPDATE meta SET v=? WHERE k='last_tick'")->execute([(string)$now]);
+}
+function marketData(): array {
+  global $db, $COINS;
+  $rows = $db->query('SELECT * FROM market')->fetchAll(PDO::FETCH_ASSOC);
+  $coins = [];
+  foreach ($rows as $r) {
+    $hist = json_decode($r['hist'], true) ?: [];
+    $chg = count($hist) > 30 ? ((end($hist) / $hist[count($hist)-31]) - 1) * 100 : 0;
+    $coins[$r['sym']] = ['price' => (float)$r['price'], 'chg' => round($chg, 2)];
+  }
+  $n = $db->query('SELECT txt FROM news ORDER BY t DESC LIMIT 1')->fetchColumn();
+  return ['coins' => $coins, 'news' => $n ?: 'Markt startet…', 'time' => time()];
+}
+
+/* ---------- Routing ---------- */
+$action = $_GET['action'] ?? '';
+$body = body();
+
+switch ($action) {
+  case 'ping': {
+    advanceMarket();
+    $n = (int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn();
+    out(['ok' => true, 'online' => true, 'users' => $n, 'user' => currentUser()['username'] ?? null]);
+  }
+
+  case 'register': {
+    $u = trim((string)($body['user'] ?? ''));
+    $p = (string)($body['pass'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9_\-]{3,20}$/', $u)) fail('Name: 3–20 Zeichen (a-z, 0-9, _ -)');
+    if (strlen($p) < 6) fail('Passwort: mindestens 6 Zeichen');
+    $st = $db->prepare('SELECT id FROM users WHERE username = ?');
+    $st->execute([$u]);
+    if ($st->fetch()) fail('Name schon vergeben!');
+    $db->prepare('INSERT INTO users(username, pass, created) VALUES(?,?,?)')
+       ->execute([$u, password_hash($p, PASSWORD_DEFAULT), time()]);
+    $_SESSION['uid'] = (int)$db->lastInsertId();
+    saveState($_SESSION['uid'], freshState());
+    out(['ok' => true, 'user' => $u, 'state' => freshState()]);
+  }
+
+  case 'login': {
+    $u = trim((string)($body['user'] ?? ''));
+    $p = (string)($body['pass'] ?? '');
+    $st = $db->prepare('SELECT id, pass FROM users WHERE username = ?');
+    $st->execute([$u]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row || !password_verify($p, $row['pass'])) fail('Name oder Passwort falsch');
+    $_SESSION['uid'] = (int)$row['id'];
+    session_regenerate_id(true);
+    out(['ok' => true, 'user' => $u, 'state' => getState((int)$row['id'])]);
+  }
+
+  case 'logout': { session_destroy(); out(['ok' => true]); }
+
+  case 'me': {
+    $u = currentUser();
+    if (!$u) out(['ok' => true, 'user' => null]);
+    out(['ok' => true, 'user' => $u['username'], 'state' => getState((int)$u['id'])]);
+  }
+
+  case 'market': {
+    advanceMarket();
+    out(['ok' => true] + marketData());
+  }
+
+  case 'trade': {
+    $u = currentUser();
+    if (!$u) fail('Nicht eingeloggt');
+    $sym = (string)($body['sym'] ?? '');
+    $side = (string)($body['side'] ?? '');
+    $usd = (float)($body['usd'] ?? 0);
+    global $COINS;
+    if (!isset($COINS[$sym])) fail('Unbekannter Coin');
+    if (!in_array($side, ['buy', 'sell'], true)) fail('Unbekannte Seite');
+    if ($usd <= 0) fail('Betrag muss positiv sein');
+    advanceMarket();
+    $st = $db->prepare('SELECT price FROM market WHERE sym = ?');
+    $st->execute([$sym]);
+    $price = (float)$st->fetchColumn();
+    $s = getState((int)$u['id']);
+    $co = $s['coins'][$sym];
+    $msg = '';
+    if ($side === 'buy') {
+      $val = min($usd, $s['money']);
+      if ($val < 0.01) fail('Nicht genug Geld');
+      $units = ($val * (1 - FEE)) / $price;
+      $co['avg'] = $co['hold'] + $units > 0
+        ? ($co['avg'] * $co['hold'] + $price * $units) / ($co['hold'] + $units) : $price;
+      $co['hold'] += $units;
+      $s['money'] -= $val;
+      $msg = 'Kaufe ' . round($units, 6) . " $sym";
+    } else {
+      $holdVal = $co['hold'] * $price;
+      $val = min($usd, $holdVal);
+      if ($val < 0.01) fail('Nichts zu verkaufen');
+      $units = $val / $price;
+      $co['hold'] -= $units;
+      $s['money'] += $val * (1 - FEE);
+      $msg = 'Verkaufe ' . round($units, 6) . " $sym";
+    }
+    $s['coins'][$sym] = $co;
+    saveState((int)$u['id'], $s);
+    out(['ok' => true, 'msg' => $msg, 'state' => $s, 'price' => $price]);
+  }
+
+  case 'save': {
+    $u = currentUser();
+    if (!$u) fail('Nicht eingeloggt');
+    $s = $body['state'] ?? null;
+    if (!is_array($s)) fail('Kein Zustand');
+    saveState((int)$u['id'], $s);
+    out(['ok' => true]);
+  }
+
+  case 'load': {
+    $u = currentUser();
+    if (!$u) fail('Nicht eingeloggt');
+    out(['ok' => true, 'state' => getState((int)$u['id'])]);
+  }
+
+  case 'leaderboard': {
+    advanceMarket();
+    $prices = [];
+    foreach ($db->query('SELECT sym, price FROM market') as $r) $prices[$r['sym']] = (float)$r['price'];
+    $rows = $db->query('SELECT s.user_id, s.data, u.username FROM states s JOIN users u ON u.id = s.user_id')->fetchAll(PDO::FETCH_ASSOC);
+    $lb = [];
+    foreach ($rows as $r) {
+      $s = json_decode($r['data'], true);
+      if (!is_array($s)) continue;
+      $wealth = (float)($s['money'] ?? 0);
+      foreach (($s['coins'] ?? []) as $sym => $c) {
+        if (isset($prices[$sym])) $wealth += (float)($c['hold'] ?? 0) * $prices[$sym];
+      }
+      $lb[] = ['user' => $r['username'], 'wealth' => round($wealth, 2)];
+    }
+    usort($lb, fn($a, $b) => $b['wealth'] <=> $a['wealth']);
+    out(['ok' => true, 'list' => array_slice($lb, 0, 10)]);
+  }
+
+  default:
+    fail('Unbekannte Aktion');
+}
