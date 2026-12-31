@@ -184,7 +184,8 @@ function windowTexture(litColor) {
   g.fillStyle = '#10131b'; g.fillRect(0, 0, 128, 256);
   for (let y = 6; y < 250; y += 18)
     for (let x = 8; x < 120; x += 22) {
-      g.fillStyle = Math.random() < 0.35 ? litColor : '#181c26';
+      const lit = Math.random() < 0.45;
+      g.fillStyle = lit ? (Math.random() < 0.5 ? litColor : '#fff3c4') : '#232a3d';
       g.fillRect(x, y, 14, 10);
     }
   return new THREE.CanvasTexture(cv);
@@ -219,7 +220,7 @@ const starterPCPos = new THREE.Vector3(-8, 0, -4);
 const BOARD_POS = new THREE.Vector3(14, 0, 12);
 
 function buildWorld() {
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), mat(0x181b22));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), mat(0x20262f));
   ground.rotation.x = -Math.PI/2;
   worldGroup.add(ground);
 
@@ -241,8 +242,8 @@ function buildWorld() {
     worldGroup.add(r);
   }
 
-  /* Stadtkulisse: Blöcke zwischen den Straßen */
-  const bldColors = [0x1c2230, 0x232a3a, 0x1a2030, 0x20283a];
+  /* Stadtkulisse: Blöcke zwischen den Straßen — fröhliche Pastellfarben */
+  const bldColors = [0xf2a48c, 0x8fc3f2, 0x9fd89f, 0xf2d98c, 0xd0a4f2, 0x8fd8d2, 0xf2a4c4];
   const blockX = [-180, -120, -60, 60, 120, 180];
   const blockZ = [-168, -108, -68, -8, 52, 112, 172];
   for (const bx of blockX) {
@@ -267,7 +268,7 @@ function buildWorld() {
   const pad = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), mat(0x2a2d35));
   pad.rotation.x = -Math.PI/2; pad.position.set(0, 0.04, 0);
   worldGroup.add(pad);
-  const fenceM = mat(0x3c4250);
+  const fenceM = mat(0x5a6478);
   const addFence = (x, z, w, d) => { const f = box(w, 1.6, d, fenceM); f.position.set(x, 0.8, z); worldGroup.add(f); };
   addFence(0, -10, 30, 0.3);
   addFence(-15, 0, 0.3, 20);
@@ -309,13 +310,13 @@ function buildWorld() {
 }
 
 function buildPark(bx, bz) {
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), mat(0x2d4a2e));
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), mat(0x58b85c));
   grass.rotation.x = -Math.PI/2; grass.position.set(bx, 0.03, bz);
   worldGroup.add(grass);
   for (let i = 0; i < 14; i++) {
     const tx = bx + (Math.random()-0.5)*40, tz = bz + (Math.random()-0.5)*40;
-    const trunk = box(0.4, 2.2, 0.4, mat(0x5a4632)); trunk.position.set(tx, 1.1, tz);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4, 7), mat(0x2f6a35));
+    const trunk = box(0.4, 2.2, 0.4, mat(0x7a5c3a)); trunk.position.set(tx, 1.1, tz);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4, 7), mat(0x3f9142));
     crown.position.set(tx, 4, tz);
     worldGroup.add(trunk, crown);
   }
@@ -324,8 +325,9 @@ function buildPark(bx, bz) {
 function buildShop(key) {
   const s = SHOP[key];
   const g = new THREE.Group();
-  const body = box(14, 8, 10, mat(0x1e2530)); body.position.y = 4;
-  const roof = box(14.6, 0.4, 10.6, mat(0x141922)); roof.position.y = 8.2;
+  const wallC = new THREE.Color(s.color).lerp(new THREE.Color(0xffffff), 0.45);
+  const body = box(14, 8, 10, mat(wallC.getHex())); body.position.y = 4;
+  const roof = box(14.6, 0.4, 10.6, mat(0xf2f2f2)); roof.position.y = 8.2;
   const door = box(2.2, 3.2, 0.15, mat(0x0c0e14)); door.position.set(0, 1.6, 5.05);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5),
     new THREE.MeshBasicMaterial({ map: signTexture(s.name, '— Einkaufen —', s.color) }));
@@ -517,19 +519,81 @@ addEventListener('mousemove', e => {
   player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
 });
 renderer.domElement.addEventListener('click', () => {
-  if (!terminalOpen && $('menu').classList.contains('hidden')) {
+  if (!terminalOpen && $('menu').classList.contains('hidden') && !IS_TOUCH) {
     renderer.domElement.requestPointerLock();
   }
 });
+function wantLock() { if (!IS_TOUCH) renderer.domElement.requestPointerLock(); }
+
+/* ---------- Touch-Steuerung (Handy/Tablet) ---------- */
+const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const joy = { active:false, id:null, dx:0, dy:0 };
+let sprintToggle = false;
+let lookTouchId = null, lastLook = null;
+
+if (IS_TOUCH) {
+  $('touchUI').classList.remove('hidden');
+  const zone = $('joyZone'), knob = $('joyKnob');
+  const joyMove = e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier !== joy.id) continue;
+      const r = zone.getBoundingClientRect();
+      const cx = r.left + r.width/2, cy = r.top + r.height/2;
+      let dx = t.clientX - cx, dy = t.clientY - cy;
+      const max = r.width/2, len = Math.hypot(dx, dy) || 1;
+      if (len > max) { dx = dx/len*max; dy = dy/len*max; }
+      joy.dx = dx/max; joy.dy = dy/max;
+      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    }
+    e.preventDefault();
+  };
+  zone.addEventListener('touchstart', e => {
+    joy.id = e.changedTouches[0].identifier; joy.active = true; joyMove(e);
+  }, { passive:false });
+  zone.addEventListener('touchmove', joyMove, { passive:false });
+  const joyEnd = e => {
+    for (const t of e.changedTouches) if (t.identifier === joy.id) {
+      joy.active = false; joy.dx = joy.dy = 0;
+      knob.style.transform = 'translate(0,0)';
+    }
+  };
+  zone.addEventListener('touchend', joyEnd);
+  zone.addEventListener('touchcancel', joyEnd);
+
+  renderer.domElement.addEventListener('touchstart', e => {
+    const t = e.changedTouches[0];
+    lookTouchId = t.identifier;
+    lastLook = { x:t.clientX, y:t.clientY };
+  }, { passive:true });
+  renderer.domElement.addEventListener('touchmove', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier !== lookTouchId) continue;
+      player.yaw   -= (t.clientX - lastLook.x) * 0.006;
+      player.pitch -= (t.clientY - lastLook.y) * 0.006;
+      player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
+      lastLook = { x:t.clientX, y:t.clientY };
+    }
+  }, { passive:true });
+  renderer.domElement.addEventListener('touchend', () => { lookTouchId = null; });
+
+  $('btnE').onclick = () => { if (!terminalOpen) tryInteract(); };
+  $('btnT').onclick = () => togglePhone();
+  $('btnB').onclick = () => tryShopKey();
+  $('btnRun').onclick = () => {
+    sprintToggle = !sprintToggle;
+    $('btnRun').classList.toggle('on', sprintToggle);
+  };
+}
 
 function updatePlayer(dt) {
   if (terminalOpen || $('menu').classList.contains('hidden') === false) return;
-  const sp = (keys['ShiftLeft'] || keys['ShiftRight']) ? 11 : 5.2;
+  const sp = (keys['ShiftLeft'] || keys['ShiftRight'] || sprintToggle) ? 11 : 5.2;
   let dx = 0, dz = 0;
   if (keys['KeyW']) dz -= 1;
   if (keys['KeyS']) dz += 1;
   if (keys['KeyA']) dx -= 1;
   if (keys['KeyD']) dx += 1;
+  if (joy.active) { dx += joy.dx; dz += joy.dy; }
   if (dx || dz) {
     const len = Math.hypot(dx, dz);
     dx /= len; dz /= len;
@@ -840,7 +904,7 @@ function openTerminal(tab, from) {
 function closeTerminal() {
   terminalOpen = false;
   $('terminal').classList.add('hidden');
-  renderer.domElement.requestPointerLock();
+  wantLock();
 }
 $('closeTerm').onclick = closeTerminal;
 document.querySelectorAll('.tab').forEach(t => {
@@ -1260,7 +1324,7 @@ $('btnContinue').onclick = () => { if (!loadLocal()) { state = freshState(); reb
 function startGame() {
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  renderer.domElement.requestPointerLock();
+  wantLock();
   if (API.online && !API._polling) {
     API._polling = true;
     pollMarket(); setInterval(pollMarket, 2000);
@@ -1302,7 +1366,7 @@ function animate(now) {
   dayT = (dayT + dt / 240) % 1;
   const elev = Math.sin(dayT * Math.PI * 2);
   const dayF = Math.max(0, Math.min(1, elev * 2 + 0.3));
-  const night = new THREE.Color(0x0a0d18), dayC = new THREE.Color(0x87b5e8);
+  const night = new THREE.Color(0x0a0d18), dayC = new THREE.Color(0x8ecfff);
   scene.background.copy(night).lerp(dayC, dayF);
   scene.fog.color.copy(scene.background);
   sun.position.set(Math.cos(dayT*Math.PI*2)*100, Math.max(5, elev*120), 40);

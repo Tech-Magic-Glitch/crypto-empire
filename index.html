@@ -6,9 +6,9 @@
 <title>Crypto Empire — Vom Keller-PC zum Rechenzentrum</title>
 <style>
   :root{
-    --bg:#0b0e14; --panel:#11151f; --panel2:#161b28; --line:#232a3a;
-    --txt:#d7dce6; --dim:#7d8798; --green:#2fd573; --red:#ff5d5d;
-    --accent:#4da3ff; --gold:#ffc94d;
+    --bg:#101828; --panel:#15203a; --panel2:#1b2a4a; --line:#31456e;
+    --txt:#eef2fb; --dim:#93a3c4; --green:#34d399; --red:#fb7185;
+    --accent:#38bdf8; --gold:#fbbf24; --violet:#a78bfa;
   }
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
@@ -17,16 +17,19 @@
   .hidden{display:none !important}
 
   /* ---------- Startmenü ---------- */
-  #menu{position:fixed;inset:0;background:radial-gradient(1200px 700px at 50% 30%,#141b2c,#07090f);
+  #menu{position:fixed;inset:0;
+    background:radial-gradient(1000px 600px at 30% 20%,#27408b33,transparent),
+               radial-gradient(900px 600px at 80% 80%,#8b5cf633,transparent),
+               linear-gradient(160deg,#1a2a55,#0d1330 60%,#141b3a);
     display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
   #menu h1{font-size:52px;letter-spacing:2px;
-    background:linear-gradient(90deg,var(--gold),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+    background:linear-gradient(90deg,#ffd166,#06d6a0,#4cc9f0,#c77dff);-webkit-background-clip:text;background-clip:text;color:transparent}
   #menu h2{color:var(--dim);font-weight:400;margin:8px 0 26px;font-size:16px}
   .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
     padding:12px 34px;font-size:16px;cursor:pointer;border-radius:8px;margin:5px;
     transition:all .15s;letter-spacing:.5px}
   .btn:hover{border-color:var(--accent);color:#fff;transform:translateY(-1px)}
-  .btn.primary{background:linear-gradient(90deg,#1b4d8f,#1f7a4d);border-color:#2f6ab0}
+  .btn.primary{background:linear-gradient(90deg,#2563eb,#059669);border-color:#3b82f6}
   #controls{margin-top:26px;color:var(--dim);font-size:13px;line-height:1.9;text-align:center}
   #controls b{color:var(--txt);background:var(--panel2);border:1px solid var(--line);
     padding:1px 7px;border-radius:4px;font-family:monospace}
@@ -146,6 +149,21 @@
   #pcPrevWrap{background:var(--bg);border:1px solid var(--line);border-radius:8px;
     padding:8px;margin-top:10px;text-align:center}
   #pcPrev{width:100%;max-width:340px;height:200px;display:block}
+
+  /* ---------- Touch-Steuerung (Handy) ---------- */
+  canvas#gl{touch-action:none}
+  #touchUI{position:fixed;inset:0;pointer-events:none;z-index:30}
+  #joyZone{position:absolute;left:22px;bottom:26px;width:130px;height:130px;
+    border-radius:50%;background:rgba(120,160,255,.12);border:2px solid rgba(140,180,255,.35);
+    pointer-events:auto;touch-action:none}
+  #joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;
+    border-radius:50%;background:rgba(120,180,255,.45);border:2px solid rgba(180,215,255,.6);
+    transition:transform .05s}
+  #touchBtns{position:absolute;right:16px;bottom:26px;display:flex;flex-direction:column;gap:12px}
+  .tbtn{width:62px;height:62px;border-radius:50%;border:2px solid rgba(140,180,255,.4);
+    background:rgba(20,30,60,.65);color:#fff;font-size:24px;pointer-events:auto;touch-action:manipulation}
+  .tbtn:active{background:rgba(80,140,255,.6);transform:scale(1.08)}
+  .tbtn.on{background:rgba(52,211,153,.55);border-color:#34d399}
 </style>
 </head>
 <body>
@@ -193,6 +211,17 @@
       <button class="mini-btn buy" id="phoneTrade">💹 Handeln</button>
       <button class="mini-btn" id="phoneClose">✕</button>
     </div>
+  </div>
+</div>
+
+<!-- Touch-Steuerung (wird nur auf Touch-Geräten eingeblendet) -->
+<div id="touchUI" class="hidden">
+  <div id="joyZone"><div id="joyKnob"></div></div>
+  <div id="touchBtns">
+    <button class="tbtn" id="btnRun">⚡</button>
+    <button class="tbtn" id="btnB">🛒</button>
+    <button class="tbtn" id="btnT">📱</button>
+    <button class="tbtn" id="btnE" style="background:rgba(251,191,36,.5);border-color:#fbbf24">E</button>
   </div>
 </div>
 
