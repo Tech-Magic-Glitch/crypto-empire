@@ -135,6 +135,17 @@ scene.add(sun);
 /* ---------------- Helfer ---------------- */
 
 const $ = id => document.getElementById(id);
+// Shim: Bei altem Browser-Cache fehlen evtl. neue HTML-Elemente —
+// statt dass das ganze Skript abstürzt, gibt es dann unsichtbare Platzhalter.
+const __realGetById = document.getElementById.bind(document);
+document.getElementById = function (id) {
+  const el = __realGetById(id);
+  if (el) return el;
+  const ph = document.createElement('div');
+  ph.id = id; ph.style.display = 'none';
+  document.body.appendChild(ph);
+  return ph;
+};
 function fmtMoney(v) {
   const neg = v < 0; v = Math.abs(v);
   let s;
@@ -460,7 +471,10 @@ function rebuildAllMeshes() {
     if (c.userData.dynamic) worldGroup.remove(c);
   }
   ledMats.length = 0;
-  buildStarterDesk(); buildMarketBoard();
+  if (!rebuildAllMeshes._static) {
+    rebuildAllMeshes._static = true;
+    buildStarterDesk(); buildMarketBoard();
+  }
   state.rigs.forEach((rig, i) => {
     if (rig.starter) return;
     rig.mesh = buildRigMesh(rig, rigSlot(i - 1));
@@ -488,9 +502,12 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if ($('menu').classList.contains('hidden') === false) return;
   if (e.code === 'KeyE') tryInteract();
-  if (e.code === 'KeyT') toggleTerminal('trade', 'phone');
+  if (e.code === 'KeyT') togglePhone();
   if (e.code === 'KeyB') tryShopKey();
-  if (e.code === 'Escape' && terminalOpen) closeTerminal();
+  if (e.code === 'Escape') {
+    if (terminalOpen) closeTerminal();
+    else $('phone').classList.remove('up');
+  }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('mousemove', e => {
@@ -561,6 +578,90 @@ function tryShopKey() {
     }
   }
   toast('🏬 Hardware gibt\'s im TechMart, Gebäude im Bauamt — beide an der Nord-Straße!');
+}
+
+/* ---------------- UI: Smartphone ---------------- */
+
+function togglePhone() {
+  if (terminalOpen) closeTerminal();
+  const p = $('phone');
+  p.classList.toggle('up');
+  if (p.classList.contains('up')) updatePhone();
+}
+$('phoneClose').onclick = () => $('phone').classList.remove('up');
+$('phoneTrade').onclick = () => {
+  $('phone').classList.remove('up');
+  openTerminal('trade', 'phone');
+};
+function updatePhone() {
+  let rows = '';
+  for (const c of COINS) {
+    const m = market[c.sym];
+    const chg = m.hist.length > 60 ? (m.price / m.hist[m.hist.length-61] - 1) * 100 : 0;
+    rows += '<div class="coinrow"><span class="psym" style="color:'+c.color+'">'+c.sym+'</span>'
+      + '<span>'+fmtPrice(m.price)+'</span>'
+      + '<span class="'+(chg>=0?'green':'red')+'">'+(chg>=0?'+':'')+chg.toFixed(1)+'%</span></div>';
+  }
+  $('phoneCoins').innerHTML = rows;
+  $('phoneNews').textContent = '📡 ' + $('newsItem').textContent;
+  $('phoneClock').textContent = new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' });
+}
+setInterval(() => { if ($('phone').classList.contains('up')) updatePhone(); }, 2000);
+
+/* ---------------- UI: 3D-PC-Vorschau (visueller PC-Bau) ---------------- */
+
+let pvRenderer = null, pvScene = null, pvCam = null, pvGroup = null;
+const GPU_STRIPE = [0x555555, 0x4da3ff, 0x2fd573, 0xffc94d, 0xff5db0];
+
+function initPCPreview(canvas) {
+  if (!pvRenderer) {
+    pvRenderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+    pvScene = new THREE.Scene();
+    pvCam = new THREE.PerspectiveCamera(40, canvas.width/canvas.height, 0.1, 50);
+    pvCam.position.set(2.4, 1.7, 3.4);
+    pvCam.lookAt(0, 0.7, 0);
+    pvScene.add(new THREE.HemisphereLight(0xbfd6ff, 0x202030, 1.1));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.9);
+    dl.position.set(3, 5, 4);
+    pvScene.add(dl);
+    pvGroup = new THREE.Group();
+    pvScene.add(pvGroup);
+    pvGroup.rotation.y = 0.6;
+  }
+}
+function pvAdd(mesh, x, y, z) { mesh.position.set(x, y, z); pvGroup.add(mesh); }
+function updatePCPreview(parts) {
+  if (!pvGroup) return;
+  while (pvGroup.children.length) pvGroup.remove(pvGroup.children[0]);
+  // Gehäuse: Boden, Rückwand, Front mit LED-Streifen
+  pvAdd(box(1.7, 0.08, 1.0, mat(0x14181f)), 0, 0.04, 0);
+  pvAdd(box(0.06, 1.05, 1.0, mat(0x1a1f28)), -0.82, 0.55, 0);
+  pvAdd(box(0.06, 1.05, 1.0, mat(0x181c24)), 0.82, 0.55, 0);
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.05),
+    new THREE.MeshBasicMaterial({ color: GPU_STRIPE[parts.gpu] }));
+  pvAdd(stripe, 0.845, 0.95, 0);
+  // Mainboard + CPU (+ Kühler)
+  pvAdd(box(0.05, 0.85, 0.75, mat(0x1e3a2a)), -0.6, 0.6, 0);
+  pvAdd(box(0.07, 0.2, 0.2, mat(0x8a8a92)), -0.56, 0.78, -0.1);
+  pvAdd(box(0.09, 0.28, 0.28, mat(0x3c4250)), -0.56, 0.78, -0.1); // Kühler
+  // RAM-Riegel (Anzahl nach Stufe)
+  const nRam = 1 + parts.ram;
+  for (let i = 0; i < nRam; i++) {
+    pvAdd(box(0.03, 0.3, 0.07, mat(0x22262f)), -0.58, 0.75, 0.08 + i*0.11);
+  }
+  // GPUs (gestapelt, mit leuchtender Seitenkante)
+  for (let i = 0; i < parts.count; i++) {
+    const y = 0.32 + i*0.15;
+    if (parts.gpu > 0) {
+      pvAdd(box(1.35, 0.1, 0.4, mat(0x22262f)), 0.05, y, 0.12);
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.06),
+        new THREE.MeshBasicMaterial({ color: GPU_STRIPE[parts.gpu] }));
+      pvAdd(edge, 0.05, y + 0.055, 0.12);
+    }
+  }
+  // Netzteil (Größe nach Stufe)
+  const psuW = 0.4 + PSUS[parts.psu].watts / 2000 * 0.25;
+  pvAdd(box(psuW, 0.3, 0.65, mat(0x2a2d35)), -0.45, 0.2, 0.1);
 }
 
 /* ---------------- Marktsimulation ---------------- */
@@ -889,7 +990,9 @@ function renderBuild(body) {
     + '<div class="kv"><b>Anzahl GPUs (0–4)</b></div><select id="selCount">'
     +   [0,1,2,3,4].map(n => '<option value="'+n+'"'+(n===2?' selected':'')+'>'+n+'</option>').join('')
     + '</select>'
-    + '</div><div class="buildPreview" id="buildPrev"></div></div>'
+    + '</div><div><div class="buildPreview" id="buildPrev"></div>'
+    + '<div id="pcPrevWrap"><div class="sub" style="margin:0 0 6px">🔎 Live-Vorschau deines Baus (drehen automatisch)</div>'
+    + '<canvas id="pcPrev" width="340" height="200"></canvas></div></div></div>'
     + '<div style="margin-top:12px"><button class="btn primary" id="btnBuild">PC zusammenbauen</button></div></div>'
     + '<div class="card goalbox"><h3>🎯 Ziel: Krypto-Imperium</h3><div class="sub">Erreiche '+fmtHash(GOAL_HASH)+' Hashrate und '+fmtMoney(GOAL_WEALTH)+' Gesamtvermögen.</div>'
     + goalBar('Hashrate', totalHash(), GOAL_HASH, fmtHash)
@@ -912,10 +1015,16 @@ function renderBuild(body) {
       + '<div class="'+(net>=0?'green':'red')+'">≈ '+fmtMoney(net)+'/s Gewinn</div>';
   };
   ['selCpu','selRam','selPsu','selGpu','selCount'].forEach(id => $(id).onchange = updatePrev);
+  initPCPreview($('pcPrev'));
+  const pvParts = () => ({ cpu:+$('selCpu').value, ram:+$('selRam').value, psu:+$('selPsu').value, gpu:+$('selGpu').value, count:+$('selCount').value });
   updatePrev();
+  updatePCPreview(pvParts());
+  ['selCpu','selRam','selPsu','selGpu','selCount'].forEach(id => {
+    const old = $(id).onchange;
+    $(id).onchange = () => { old(); updatePCPreview(pvParts()); };
+  });
   $('btnBuild').onclick = () => {
-    const p = { cpu:+$('selCpu').value, ram:+$('selRam').value, psu:+$('selPsu').value, gpu:+$('selGpu').value, count:+$('selCount').value };
-    if (buildRig(p)) renderTab();
+    if (buildRig(pvParts())) renderTab();
   };
 }
 
@@ -1206,6 +1315,12 @@ function animate(now) {
     const l = ledMats[i];
     l.m.opacity = 0.5 + 0.5 * Math.sin(t*4 + l.off);
     l.m.transparent = true;
+  }
+
+  // 3D-PC-Vorschau rotieren (nur wenn sichtbar)
+  if (terminalOpen && activeTab === 'build' && pvRenderer && pvGroup) {
+    pvGroup.rotation.y += dt * 0.6;
+    pvRenderer.render(pvScene, pvCam);
   }
 
   // Prompt
