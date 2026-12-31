@@ -99,6 +99,7 @@ function freshMarket() {
 function freshState() {
   return {
     money: 500, coins: {}, minedCoin: 'BTQ', gridLevel: 0, rigSeq: 1, playSeconds: 0,
+    wallet: { addr:{}, txns: [] },
     rigs: [ { id:0, name:'Starter-PC', starter:true,
       parts:{ cpu:0, ram:0, psu:0, gpu:1, count:1 }, hash:3, power:90 } ],
     buildings: [],
@@ -108,6 +109,29 @@ function holdings(sym) {
   if (!state.coins[sym]) state.coins[sym] = { hold:0, avg:0 };
   return state.coins[sym];
 }
+
+/* ---------------- Wallet-System ---------------- */
+
+function ensureWallet() {
+  if (!state.wallet) state.wallet = { addr:{}, txns:[] };
+  if (!state.wallet.addr) state.wallet.addr = {};
+  if (!state.wallet.txns) state.wallet.txns = [];
+}
+function walletAddr(sym) {
+  ensureWallet();
+  if (!state.wallet.addr[sym]) {
+    let hex = '';
+    for (let i = 0; i < 12; i++) hex += '0123456789abcdef'[Math.floor(Math.random()*16)];
+    state.wallet.addr[sym] = 'cx1' + hex;
+  }
+  return state.wallet.addr[sym];
+}
+function addTxn(type, sym, units, usd, price) {
+  ensureWallet();
+  state.wallet.txns.unshift({ t: Date.now(), type, sym, units:+units.toFixed(6), usd:+usd.toFixed(2), price:+price.toFixed(2) });
+  if (state.wallet.txns.length > 40) state.wallet.txns.length = 40;
+}
+const TXN_ICON = { buy:'📈 Kauf', sell:'📉 Verkauf', mining:'⛏️ Mining', start:'🎁 Start' };
 
 /* ---------------- Three.js Grundgerüst ---------------- */
 
@@ -491,7 +515,12 @@ function rebuildAllMeshes() {
 
 /* ---------------- Spieler & Steuerung ---------------- */
 
-const player = { x:0, z:6, yaw:Math.PI, pitch:0, y:1.65 };
+const player = { x:0, z:6, yaw:Math.PI, pitch:0, y:1.65, vy:0, onGround:true };
+function tryJump() {
+  if (terminalOpen || player.onGround === false) return;
+  player.vy = 6;
+  player.onGround = false;
+}
 const keys = {};
 let pointerLocked = false;
 let terminalOpen = false;
@@ -503,6 +532,7 @@ document.addEventListener('pointerlockchange', () => {
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if ($('menu').classList.contains('hidden') === false) return;
+  if (e.code === 'Space') { e.preventDefault(); tryJump(); }
   if (e.code === 'KeyE') tryInteract();
   if (e.code === 'KeyT') togglePhone();
   if (e.code === 'KeyB') tryShopKey();
@@ -576,6 +606,7 @@ if (IS_TOUCH) {
   }, { passive:true });
   renderer.domElement.addEventListener('touchend', () => { lookTouchId = null; });
 
+  $('btnJump').onclick = () => tryJump();
   $('btnE').onclick = () => { if (!terminalOpen) tryInteract(); };
   $('btnT').onclick = () => togglePhone();
   $('btnB').onclick = () => tryShopKey();
@@ -603,6 +634,12 @@ function updatePlayer(dt) {
   }
   player.x = Math.max(-340, Math.min(340, player.x));
   player.z = Math.max(-340, Math.min(340, player.z));
+  // Sprung-Physik
+  if (!player.onGround || player.y > 1.65) {
+    player.vy -= 15 * dt;
+    player.y += player.vy * dt;
+    if (player.y <= 1.65) { player.y = 1.65; player.vy = 0; player.onGround = true; }
+  }
   camera.position.set(player.x, player.y, player.z);
   camera.rotation.set(0, 0, 0);
   camera.rotateY(player.yaw);
@@ -652,22 +689,46 @@ function togglePhone() {
   p.classList.toggle('up');
   if (p.classList.contains('up')) updatePhone();
 }
+let phonePage = 'mkt';
+$('phTabMkt').onclick = () => { phonePage = 'mkt'; updatePhone(); };
+$('phTabWallet').onclick = () => { phonePage = 'wallet'; updatePhone(); };
 $('phoneClose').onclick = () => $('phone').classList.remove('up');
 $('phoneTrade').onclick = () => {
   $('phone').classList.remove('up');
   openTerminal('trade', 'phone');
 };
 function updatePhone() {
-  let rows = '';
-  for (const c of COINS) {
-    const m = market[c.sym];
-    const chg = m.hist.length > 60 ? (m.price / m.hist[m.hist.length-61] - 1) * 100 : 0;
-    rows += '<div class="coinrow"><span class="psym" style="color:'+c.color+'">'+c.sym+'</span>'
-      + '<span>'+fmtPrice(m.price)+'</span>'
-      + '<span class="'+(chg>=0?'green':'red')+'">'+(chg>=0?'+':'')+chg.toFixed(1)+'%</span></div>';
+  ensureWallet();
+  $('phTabMkt').classList.toggle('on', phonePage === 'mkt');
+  $('phTabWallet').classList.toggle('on', phonePage === 'wallet');
+  $('phoneMarket').classList.toggle('hidden', phonePage !== 'mkt');
+  $('phoneWallet').classList.toggle('hidden', phonePage !== 'wallet');
+  if (phonePage === 'wallet') {
+    let total = 0, rows = '';
+    for (const c of COINS) {
+      const h = holdings(c.sym), m = market[c.sym];
+      const val = h.hold * m.price;
+      if (val < 0.0001 && h.hold <= 0) continue;
+      total += val;
+      rows += '<div class="wrow"><span class="psym" style="color:'+c.color+'">'+c.sym+'</span>'
+        + '<span>'+h.hold.toFixed(4)+'</span><span class="gold">'+fmtMoney(val)+'</span></div>';
+    }
+    $('phoneWalletBody').innerHTML =
+      '<div class="wrow" style="border:none"><span>Gesamt</span><b class="gold" style="font-size:14px">'+fmtMoney(total)+'</b></div>'
+      + (rows || '<div class="hint">Wallet leer — gib\'s an der Börse!</div>')
+      + '<div class="waddr" style="margin-top:8px">'+walletAddr(state.minedCoin)+'</div>';
+  } else {
+    let rows = '';
+    for (const c of COINS) {
+      const m = market[c.sym];
+      const chg = m.hist.length > 60 ? (m.price / m.hist[m.hist.length-61] - 1) * 100 : 0;
+      rows += '<div class="coinrow"><span class="psym" style="color:'+c.color+'">'+c.sym+'</span>'
+        + '<span>'+fmtPrice(m.price)+'</span>'
+        + '<span class="'+(chg>=0?'green':'red')+'">'+(chg>=0?'+':'')+chg.toFixed(1)+'%</span></div>';
+    }
+    $('phoneCoins').innerHTML = rows;
+    $('phoneNews').textContent = '📡 ' + $('newsItem').textContent;
   }
-  $('phoneCoins').innerHTML = rows;
-  $('phoneNews').textContent = '📡 ' + $('newsItem').textContent;
   $('phoneClock').textContent = new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' });
 }
 setInterval(() => { if ($('phone').classList.contains('up')) updatePhone(); }, 2000);
@@ -806,10 +867,21 @@ function miningTick() {
   state.money += income - power;
   if (income > 0) {
     const h = holdings(state.minedCoin);
-    h.hold += income / market[state.minedCoin].price;
+    const units = income / market[state.minedCoin].price;
+    h.hold += units;
+    miningAcc.units += units;
+    miningAcc.usd += income;
   }
   return { income, power };
 }
+const miningAcc = { units:0, usd:0, next:60 };   // Mining-Erträge als Wallet-Buchung
+setInterval(() => {
+  if (!state) return;
+  if (miningAcc.units > 0) {
+    addTxn('mining', state.minedCoin, miningAcc.units, miningAcc.usd, market[state.minedCoin].price);
+    miningAcc.units = 0; miningAcc.usd = 0;
+  }
+}, 60000);
 function depotValue() {
   return COINS.reduce((a, c) => a + holdings(c.sym).hold * market[c.sym].price, 0);
 }
@@ -918,6 +990,7 @@ function renderTab() {
   else if (activeTab === 'build') renderBuild(body);
   else if (activeTab === 'estate') renderEstate(body);
   else if (activeTab === 'rigs') renderRigs(body);
+  else if (activeTab === 'wallet') renderWallet(body);
   else if (activeTab === 'lb') renderLeaderboard(body);
   else renderHelp(body);
 }
@@ -988,6 +1061,9 @@ async function doTrade(sym, kind) {
     const d = await API.post('trade', { sym, side: kind, usd: amt });
     if (!d.ok) { toast('❌ ' + d.error); return; }
     applyServerState(d.state);
+    // Transaktion lokal buchen (Server liefert Kurs zurück)
+    const units = kind === 'buy' ? (amt * (1 - FEE)) / d.price : amt / d.price;
+    addTxn(kind, sym, units, amt, d.price);
     toast((kind === 'buy' ? '📈 ' : '📉 ') + d.msg);
   } else {
     const m = market[sym], h = holdings(sym);
@@ -998,6 +1074,7 @@ async function doTrade(sym, kind) {
       h.avg = (h.avg * h.hold + m.price * units) / (h.hold + units);
       h.hold += units;
       state.money -= val;
+      addTxn('buy', sym, units, val, m.price);
       toast('📈 ' + units.toFixed(4) + ' ' + sym + ' gekauft für ' + fmtMoney(val));
     } else {
       const val = Math.min(amt, h.hold * m.price);
@@ -1005,6 +1082,7 @@ async function doTrade(sym, kind) {
       const units = val / m.price;
       h.hold -= units;
       state.money += val * (1 - FEE);
+      addTxn('sell', sym, units, val, m.price);
       toast('📉 ' + units.toFixed(4) + ' ' + sym + ' verkauft: +' + fmtMoney(val * (1 - FEE)));
     }
   }
@@ -1162,6 +1240,44 @@ function renderRigs(body) {
   body.querySelectorAll('[data-sellrig]').forEach(b => b.onclick = () => { sellRig(+b.dataset.sellrig); renderTab(); });
 }
 
+/* --- Wallet --- */
+function renderWallet(body) {
+  ensureWallet();
+  let total = 0;
+  let rows = '';
+  for (const c of COINS) {
+    const h = holdings(c.sym);
+    const m = market[c.sym];
+    const val = h.hold * m.price;
+    total += val;
+    const pl = h.avg > 0 ? (m.price / h.avg - 1) * 100 : 0;
+    const plCls = pl >= 0 ? 'green' : 'red';
+    rows += '<tr>'
+      + '<td><span class="sym" style="color:'+c.color+'">'+c.sym+'</span><br>'
+      +   '<span class="name waddr" style="color:var(--accent)">'+walletAddr(c.sym)+'</span></td>'
+      + '<td>'+h.hold.toFixed(4)+'<br><span class="name">'+fmtMoney(val)+'</span></td>'
+      + '<td>'+(h.avg>0?fmtPrice(h.avg):'—')+'</td>'
+      + '<td class="'+plCls+'">'+(h.avg>0 ? (pl>=0?'+':'')+pl.toFixed(1)+'%' : '—')+'</td>'
+      + '</tr>';
+  }
+  let txns = '';
+  for (const tx of state.wallet.txns.slice(0, 14)) {
+    const d = new Date(tx.t);
+    const time = d.toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' });
+    txns += '<div class="wrow"><span>'+ (TXN_ICON[tx.type]||tx.type) +' <b style="color:'
+      + (COINS.find(c=>c.sym===tx.sym)||{}).color +'">'+tx.sym+'</b></span>'
+      + '<span>'+tx.units.toFixed(4)+' @ '+fmtPrice(tx.price)+'</span>'
+      + '<span class="name">'+time+'</span></div>';
+  }
+  if (!txns) txns = '<div class="hint">Noch keine Transaktionen — kaufe deinen ersten Coin an der Börse!</div>';
+  body.innerHTML =
+    '<div class="card"><h3>👛 Deine Krypto-Wallet</h3>'
+    + '<div class="sub">Gesamtbestand: <b class="gold" style="font-size:16px">'+fmtMoney(total)+'</b> · Adressen sind deine Spiel-Handles für zukünftige Spieler-zu-Spieler-Trades.</div>'
+    + '<table class="mkt"><tr><th>Coin / Adresse</th><th>Bestand / Wert</th><th>Einstand</th><th>G/V</th></tr>'
+    + rows + '</table></div>'
+    + '<div class="card"><h3>🧾 Letzte Transaktionen</h3>' + txns + '</div>';
+}
+
 /* --- Rangliste --- */
 async function renderLeaderboard(body) {
   if (!API.online) {
@@ -1219,9 +1335,11 @@ function renderHelp(body) {
 /* ---------------- Speichern / Laden ---------------- */
 
 function serialize() {
+  ensureWallet();
   return {
     money: state.money, coins: state.coins, minedCoin: state.minedCoin,
     gridLevel: state.gridLevel, rigSeq: state.rigSeq, playSeconds: state.playSeconds,
+    wallet: state.wallet,
     rigs: state.rigs.map(r => ({ id:r.id, name:r.name, starter:r.starter, parts:r.parts, hash:r.hash, power:r.power })),
     buildings: state.buildings.map(b => ({ type:b.type })),
   };
@@ -1233,6 +1351,8 @@ function applyServerState(s) {
   state.minedCoin = s.minedCoin ?? state.minedCoin;
   state.gridLevel = s.gridLevel ?? state.gridLevel;
   state.playSeconds = s.playSeconds ?? state.playSeconds;
+  if (s.wallet) state.wallet = s.wallet;
+  ensureWallet();
   const oldRigs = state.rigs, oldB = state.buildings;
   state.rigs = s.rigs ?? state.rigs;
   state.buildings = s.buildings ?? state.buildings;
@@ -1254,6 +1374,7 @@ function loadLocal() {
       gridLevel:d.gridLevel||0, rigSeq:d.rigSeq||1, playSeconds:d.playSeconds||0,
       rigs:d.rigs||[], buildings:d.buildings||[],
     });
+    ensureWallet();
     rebuildAllMeshes();
     return true;
   } catch (e) { return false; }

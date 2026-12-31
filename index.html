@@ -146,6 +146,13 @@
   #phone .pnews{font-size:11px;color:var(--dim);line-height:1.5;margin-top:8px;flex:1;overflow:hidden}
   #phone .pbtns{display:flex;gap:6px;margin-top:8px}
   #phone .pbtns .mini-btn{flex:1;text-align:center;padding:8px 4px}
+  .ptabs{display:flex;gap:6px;margin:4px 0 6px}
+  .ptab{flex:1;font-size:11px;padding:5px 4px;border-radius:6px;cursor:pointer;
+    background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
+  .ptab.on{color:var(--gold);border-color:var(--gold)}
+  .wrow{display:flex;justify-content:space-between;font-size:11px;padding:5px 6px;
+    border-bottom:1px solid #1a2130}
+  .waddr{font-family:monospace;color:var(--accent);font-size:10px}
   #pcPrevWrap{background:var(--bg);border:1px solid var(--line);border-radius:8px;
     padding:8px;margin-top:10px;text-align:center}
   #pcPrev{width:100%;max-width:340px;height:200px;display:block}
@@ -193,7 +200,7 @@
   </div>
 
   <div id="controls">
-    <b>W A S D</b> Bewegen &nbsp; <b>Maus</b> Umsehen &nbsp; <b>Shift</b> Sprinten<br>
+    <b>W A S D</b> Bewegen &nbsp; <b>Leertaste</b> Springen &nbsp; <b>Shift</b> Sprinten<br>
     <b>E</b> Interagieren &nbsp; <b>T</b> Markt (Handy) &nbsp; <b>B</b> Shop in der Nähe &nbsp; <b>Esc</b> Schließen<br>
     <span style="color:var(--dim)">🛒 Einkaufen nur in den Shops an der Nord-Straße: TechMart · Börse · Bauamt</span>
   </div>
@@ -204,9 +211,19 @@
   <div class="notch"></div>
   <div class="pscreen">
     <div class="ptime"><span>CryptoPhone</span><span id="phoneClock">--:--</span></div>
-    <div class="ptitle">📈 Live-Markt</div>
-    <div id="phoneCoins"></div>
-    <div class="pnews" id="phoneNews"></div>
+    <div class="ptabs">
+      <button class="ptab on" id="phTabMkt">📈 Markt</button>
+      <button class="ptab" id="phTabWallet">👛 Wallet</button>
+    </div>
+    <div id="phoneMarket">
+      <div class="ptitle">Live-Markt</div>
+      <div id="phoneCoins"></div>
+      <div class="pnews" id="phoneNews"></div>
+    </div>
+    <div id="phoneWallet" class="hidden">
+      <div class="ptitle">Wallet</div>
+      <div id="phoneWalletBody"></div>
+    </div>
     <div class="pbtns">
       <button class="mini-btn buy" id="phoneTrade">💹 Handeln</button>
       <button class="mini-btn" id="phoneClose">✕</button>
@@ -218,6 +235,7 @@
 <div id="touchUI" class="hidden">
   <div id="joyZone"><div id="joyKnob"></div></div>
   <div id="touchBtns">
+    <button class="tbtn" id="btnJump">⤒</button>
     <button class="tbtn" id="btnRun">⚡</button>
     <button class="tbtn" id="btnB">🛒</button>
     <button class="tbtn" id="btnT">📱</button>
@@ -258,6 +276,7 @@
       <div class="tab" data-tab="build">🖥️ PC bauen</div>
       <div class="tab" data-tab="estate">🏗️ Ausbau</div>
       <div class="tab" data-tab="rigs">⛏️ Anlagen</div>
+      <div class="tab" data-tab="wallet">👛 Wallet</div>
       <div class="tab" data-tab="lb">🏆 Rangliste</div>
       <div class="tab" data-tab="help">❓ Hilfe</div>
     </div>
@@ -266,6 +285,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=3"></script>
+<script src="./game.js?v=5"></script>
 </body>
 </html>
