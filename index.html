@@ -6,9 +6,9 @@
 <title>Crypto Empire — Vom Keller-PC zum Rechenzentrum</title>
 <style>
   :root{
-    --bg:#101828; --panel:#15203a; --panel2:#1b2a4a; --line:#31456e;
-    --txt:#eef2fb; --dim:#93a3c4; --green:#34d399; --red:#fb7185;
-    --accent:#38bdf8; --gold:#fbbf24; --violet:#a78bfa;
+    --bg:#24304e; --panel:#2c3a5e; --panel2:#35466e; --line:#4a5f8f;
+    --txt:#f4f7ff; --dim:#b3c2e0; --green:#3ee08f; --red:#ff7d95;
+    --accent:#4cc3f7; --gold:#ffcb3d; --violet:#b79bff;
   }
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
@@ -18,9 +18,9 @@
 
   /* ---------- Startmenü ---------- */
   #menu{position:fixed;inset:0;
-    background:radial-gradient(1000px 600px at 30% 20%,#27408b33,transparent),
-               radial-gradient(900px 600px at 80% 80%,#8b5cf633,transparent),
-               linear-gradient(160deg,#1a2a55,#0d1330 60%,#141b3a);
+    background:radial-gradient(1000px 600px at 30% 20%,#3b5bbf44,transparent),
+               radial-gradient(900px 600px at 80% 80%,#a78bfa44,transparent),
+               linear-gradient(160deg,#2a4182,#182253 60%,#2a3670);
     display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
   #menu h1{font-size:52px;letter-spacing:2px;
     background:linear-gradient(90deg,#ffd166,#06d6a0,#4cc9f0,#c77dff);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -48,13 +48,13 @@
 
   /* ---------- HUD ---------- */
   #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
-  #stats{position:absolute;top:14px;left:14px;background:rgba(13,17,26,.82);
+  #stats{position:absolute;top:14px;left:14px;background:rgba(30,42,74,.8);
     border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-width:230px;backdrop-filter:blur(4px)}
   #stats .row{display:flex;justify-content:space-between;gap:18px;font-size:14px;margin:3px 0}
   #stats .row span:last-child{font-weight:600}
   .green{color:var(--green)} .red{color:var(--red)} .gold{color:var(--gold)}
   #money{font-size:20px}
-  #news{position:absolute;top:14px;right:14px;max-width:340px;background:rgba(13,17,26,.82);
+  #news{position:absolute;top:14px;right:14px;max-width:340px;background:rgba(30,42,74,.8);
     border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;backdrop-filter:blur(4px)}
   #news .headline{color:var(--gold);font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
   #newsItem{line-height:1.5}
@@ -71,7 +71,7 @@
   @keyframes tin{from{opacity:0;transform:translateY(12px)}to{opacity:1}}
 
   /* ---------- Terminal ---------- */
-  #terminal{position:fixed;inset:0;background:rgba(5,7,11,.72);z-index:50;
+  #terminal{position:fixed;inset:0;background:rgba(20,30,55,.55);z-index:50;
     display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
   #termWin{width:min(960px,94vw);height:min(640px,90vh);background:var(--panel);
     border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;
@@ -143,7 +143,9 @@
   #phone .coinrow{display:flex;justify-content:space-between;font-size:12px;
     padding:6px 8px;border-bottom:1px solid #1a2130}
   #phone .coinrow .psym{font-weight:700}
-  #phone .pnews{font-size:11px;color:var(--dim);line-height:1.5;margin-top:8px;flex:1;overflow:hidden}
+  #phone .pnews{font-size:11px;color:var(--dim);line-height:1.5;margin-top:8px;flex:1;overflow-y:auto}
+  .pnews-item{line-height:1.4;color:var(--dim)}
+  .pnews-item.fresh{color:var(--gold)}
   #phone .pbtns{display:flex;gap:6px;margin-top:8px}
   #phone .pbtns .mini-btn{flex:1;text-align:center;padding:8px 4px}
   .ptabs{display:flex;gap:6px;margin:4px 0 6px}
@@ -171,6 +173,15 @@
     background:rgba(20,30,60,.65);color:#fff;font-size:24px;pointer-events:auto;touch-action:manipulation}
   .tbtn:active{background:rgba(80,140,255,.6);transform:scale(1.08)}
   .tbtn.on{background:rgba(52,211,153,.55);border-color:#34d399}
+
+  /* ---------- Tutorial ---------- */
+  #tutBox{position:absolute;top:110px;left:14px;background:rgba(30,42,74,.88);
+    border:1px solid var(--gold);border-radius:10px;padding:10px 14px;min-width:250px;
+    max-width:290px;backdrop-filter:blur(4px);font-size:12px}
+  .tutTitle{color:var(--gold);font-weight:700;font-size:13px;margin-bottom:6px}
+  .tutStep{color:var(--dim);padding:2px 0;line-height:1.4}
+  .tutStep.cur{color:var(--txt);font-weight:600}
+  .tutStep.done{color:var(--green)}
 </style>
 </head>
 <body>
@@ -256,6 +267,7 @@
     <div class="headline">📡 Krypto-News</div>
     <div id="newsItem">Markt wartet auf dich…</div>
   </div>
+  <div id="tutBox" class="hidden"></div>
   <div id="prompt" class="hidden"><b>E</b> <span id="promptTxt"></span></div>
   <div id="crosshair"></div>
   <div id="toasts"></div>
@@ -285,6 +297,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=5"></script>
+<script src="./game.js?v=6"></script>
 </body>
 </html>

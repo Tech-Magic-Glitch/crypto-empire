@@ -99,7 +99,7 @@ function freshMarket() {
 function freshState() {
   return {
     money: 500, coins: {}, minedCoin: 'BTQ', gridLevel: 0, rigSeq: 1, playSeconds: 0,
-    wallet: { addr:{}, txns: [] },
+    wallet: { addr:{}, txns: [] }, hw: false, tutorial: { step:0, claimed:false },
     rigs: [ { id:0, name:'Starter-PC', starter:true,
       parts:{ cpu:0, ram:0, psu:0, gpu:1, count:1 }, hash:3, power:90 } ],
     buildings: [],
@@ -131,18 +131,67 @@ function addTxn(type, sym, units, usd, price) {
   state.wallet.txns.unshift({ t: Date.now(), type, sym, units:+units.toFixed(6), usd:+usd.toFixed(2), price:+price.toFixed(2) });
   if (state.wallet.txns.length > 40) state.wallet.txns.length = 40;
 }
-const TXN_ICON = { buy:'📈 Kauf', sell:'📉 Verkauf', mining:'⛏️ Mining', start:'🎁 Start' };
+const TXN_ICON = { buy:'📈 Kauf', sell:'📉 Verkauf', mining:'⛏️ Mining', hack:'💀 Hack' };
+
+/* ---------------- Tutorial ---------------- */
+
+const TUT_STEPS = [
+  'Öffne das Terminal an deinem Starter-PC (E)',
+  'Kaufe deinen ersten Coin (Taste T oder an der Börse)',
+  'Baue im TechMart einen Mining-PC (Taste B am Shop)',
+  'Kaufe im Bauamt ein Server-Rack',
+  'Kaufe die Hardware-Wallet im TechMart (Schutz vor Hacks)',
+];
+function ensureTut() {
+  if (!state.tutorial) state.tutorial = { step:0, claimed:false };
+}
+function tutCheck() {
+  ensureTut();
+  const t = state.tutorial;
+  if (t.claimed) return;
+  const done = [
+    true,                                  // Schritt 0: Terminal geöffnet (wird dort aufgerufen)
+    state.wallet && state.wallet.txns.some(tx => tx.type === 'buy'),
+    state.rigs.length > 1,
+    state.buildings.length > 0,
+    !!state.hw,
+  ];
+  while (t.step < TUT_STEPS.length && done[t.step]) {
+    t.step++;
+    if (t.step < TUT_STEPS.length) toast('✅ Tutorial: ' + TUT_STEPS[t.step], 'gold');
+  }
+  if (t.step >= TUT_STEPS.length && !t.claimed) {
+    t.claimed = true;
+    state.money += 1000;
+    toast('🎓 Tutorial abgeschlossen! +$1.000 Belohnung', 'green');
+  }
+}
+function tutRender() {
+  ensureTut();
+  const t = state.tutorial;
+  const box = $('tutBox');
+  if (!box) return;
+  if (t.claimed) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  let html = '<div class="tutTitle">🎓 Tutorial</div>';
+  TUT_STEPS.forEach((s, i) => {
+    html += '<div class="tutStep ' + (i < t.step ? 'done' : i === t.step ? 'cur' : '') + '">'
+      + (i < t.step ? '✓ ' : '→ ') + s + '</div>';
+  });
+  box.innerHTML = html;
+}
 
 /* ---------------- Three.js Grundgerüst ---------------- */
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0d18);
-scene.fog = new THREE.Fog(0x0a0d18, 70, 380);
+scene.background = new THREE.Color(0x2b3a5c);
+scene.fog = new THREE.Fog(0x2b3a5c, 70, 380);
 const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.1, 700);
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
 renderer.domElement.id = 'gl';
 document.body.prepend(renderer.domElement);
 addEventListener('resize', () => {
@@ -209,7 +258,7 @@ function windowTexture(litColor) {
   for (let y = 6; y < 250; y += 18)
     for (let x = 8; x < 120; x += 22) {
       const lit = Math.random() < 0.45;
-      g.fillStyle = lit ? (Math.random() < 0.5 ? litColor : '#fff3c4') : '#232a3d';
+      g.fillStyle = lit ? (Math.random() < 0.5 ? litColor : '#fff3c4') : '#33405e';
       g.fillRect(x, y, 14, 10);
     }
   return new THREE.CanvasTexture(cv);
@@ -243,13 +292,33 @@ const SHOP = {
 const starterPCPos = new THREE.Vector3(-8, 0, -4);
 const BOARD_POS = new THREE.Vector3(14, 0, 12);
 
+/* ---------- Hitboxen / Kollision ---------- */
+const colliders = [];
+function addCollider(x, z, w, d) {
+  colliders.push({ x0:x-w/2, x1:x+w/2, z0:z-d/2, z1:z+d/2 });
+}
+function resolveCollisions() {
+  const R = 0.45;
+  for (const c of colliders) {
+    if (player.x > c.x0-R && player.x < c.x1+R && player.z > c.z0-R && player.z < c.z1+R) {
+      const dxl = player.x - (c.x0-R), dxr = (c.x1+R) - player.x;
+      const dzl = player.z - (c.z0-R), dzr = (c.z1+R) - player.z;
+      const m = Math.min(dxl, dxr, dzl, dzr);
+      if (m === dxl) player.x = c.x0 - R;
+      else if (m === dxr) player.x = c.x1 + R;
+      else if (m === dzl) player.z = c.z0 - R;
+      else player.z = c.z1 + R;
+    }
+  }
+}
+
 function buildWorld() {
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), mat(0x20262f));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), mat(0x455060));
   ground.rotation.x = -Math.PI/2;
   worldGroup.add(ground);
 
   /* Straßenraster */
-  const roadM = mat(0x0d0e12);
+  const roadM = mat(0x2e3542);
   const xs = [-150, -90, -30, 30, 90, 150];
   const zs = [-98, -38, 22, 82, 142];
   for (const z of zs) {
@@ -257,7 +326,7 @@ function buildWorld() {
     r.rotation.x = -Math.PI/2; r.position.set(0, 0.02, z);
     worldGroup.add(r);
     for (let x = -330; x < 330; x += 12) {
-      const l = box(6, 0.01, 0.35, mat(0x3a3f4a)); l.position.set(x, 0.03, z); worldGroup.add(l);
+      const l = box(6, 0.01, 0.35, mat(0x8a92a5)); l.position.set(x, 0.03, z); worldGroup.add(l);
     }
   }
   for (const x of xs) {
@@ -284,16 +353,17 @@ function buildWorld() {
         }));
         b.position.set(bx + (Math.random()-0.5)*26, h/2, bz + (Math.random()-0.5)*26);
         worldGroup.add(b);
+        addCollider(b.position.x, b.position.z, w, d);   // Hitbox: Stadthaus
       }
     }
   }
 
   /* Basis (unverändert am Ursprung) */
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), mat(0x2a2d35));
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), mat(0x4a5264));
   pad.rotation.x = -Math.PI/2; pad.position.set(0, 0.04, 0);
   worldGroup.add(pad);
   const fenceM = mat(0x5a6478);
-  const addFence = (x, z, w, d) => { const f = box(w, 1.6, d, fenceM); f.position.set(x, 0.8, z); worldGroup.add(f); };
+  const addFence = (x, z, w, d) => { const f = box(w, 1.6, d, fenceM); f.position.set(x, 0.8, z); worldGroup.add(f); addCollider(x, z, w, d); };
   addFence(0, -10, 30, 0.3);
   addFence(-15, 0, 0.3, 20);
   addFence(15, 0, 0.3, 20);
@@ -314,8 +384,8 @@ function buildWorld() {
     const bodyC = box(4.2, 0.9, 1.9, mat(c)); bodyC.position.y = 0.55;
     const cab = box(2.2, 0.7, 1.7, mat(0x101318)); cab.position.set(-0.2, 1.3, 0);
     car.add(bodyC, cab);
-    if (alongX) { car.position.set(t, 0, road + 2.6); car.rotation.y = Math.PI/2; }
-    else { car.position.set(road + 2.6, 0, t); }
+    if (alongX) { car.position.set(t, 0, road + 2.6); car.rotation.y = Math.PI/2; addCollider(t, road + 2.6, 1.9, 4.2); }
+    else { car.position.set(road + 2.6, 0, t); addCollider(road + 2.6, t, 4.2, 1.9); }
     worldGroup.add(car);
   }
 
@@ -362,6 +432,7 @@ function buildShop(key) {
   g.add(body, roof, door, sign, glow);
   g.position.set(s.x, 0, s.z + 5);
   worldGroup.add(g);
+  addCollider(s.x, s.z + 5, 14, 10);   // Hitbox: Shop-Gebäude
 }
 
 function buildStarterDesk() {
@@ -634,6 +705,7 @@ function updatePlayer(dt) {
   }
   player.x = Math.max(-340, Math.min(340, player.x));
   player.z = Math.max(-340, Math.min(340, player.z));
+  resolveCollisions();
   // Sprung-Physik
   if (!player.onGround || player.y > 1.65) {
     player.vy -= 15 * dt;
@@ -727,7 +799,9 @@ function updatePhone() {
         + '<span class="'+(chg>=0?'green':'red')+'">'+(chg>=0?'+':'')+chg.toFixed(1)+'%</span></div>';
     }
     $('phoneCoins').innerHTML = rows;
-    $('phoneNews').textContent = '📡 ' + $('newsItem').textContent;
+    $('phoneNews').innerHTML = newsLog.slice(0, 3).map((n, i) =>
+      '<div class="wrow" style="padding:4px 2px"><span class="pnews-item'
+      + (i === 0 ? ' fresh' : '') + '">' + n + '</span></div>').join('');
   }
   $('phoneClock').textContent = new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' });
 }
@@ -796,11 +870,33 @@ const NEWS_OFF = [
   [1, 'Großer Fonds kauft {C} — Analysten euphorisch.'],
   [1, 'Celeb-Tweet befeuert {C} — Kurs explodiert.'],
   [1, 'Netzwerk-Upgrade von {C} erfolgreicher als erwartet.'],
-  [-1, 'Hackerangriff auf Börse — {C} stürzt ab!'],
+  [-1, 'Hackerangriff auf Börse — {C} stürzt ab!', 'hack'],
   [-1, 'Regulierungsbehörde prüft {C} — Unsicherheit wächst.'],
   [-1, 'Whale wirft massive {C}-Menge auf den Markt.'],
   [-1, 'FUD-Welle: {C} unter Druck.'],
 ];
+let newsLog = [];
+function setNews(txt) {
+  $('newsItem').textContent = txt;
+  newsLog.unshift(txt);
+  if (newsLog.length > 5) newsLog.length = 5;
+}
+function hackSteal() {
+  if (state.hw) { toast('🔐 Deine Hardware-Wallet hat den Hack abgewehrt!', 'green'); return; }
+  let stolenUsd = 0;
+  for (const c of COINS) {
+    const h = holdings(c.sym);
+    const take = h.hold * 0.15;
+    if (take > 1e-9) {
+      h.hold -= take;
+      stolenUsd += take * market[c.sym].price;
+      addTxn('hack', c.sym, take, take * market[c.sym].price, market[c.sym].price);
+    }
+  }
+  if (stolenUsd > 0.01) {
+    toast('💀 HACKER haben 15 % deiner Coins gestohlen! Kauf dir eine Hardware-Wallet im TechMart!', 'red');
+  }
+}
 let newsTimer = 30;
 
 function randn() {
@@ -827,6 +923,7 @@ function localMarketTick() {   // Offline-Modus
     m.trend = (0.0025 + Math.random()*0.004) * ev[0];
     m.trendLeft = 30 + Math.floor(Math.random()*30);
     setNews(ev[1].replace('{C}', c.sym + ' (' + c.name + ')'));
+    if (ev[2] === 'hack') hackSteal();
   }
 }
 let pollBusy = false;
@@ -906,6 +1003,7 @@ function buildRig(parts) {
   rig.mesh = buildRigMesh(rig, slot);
   rig.mesh.userData.dynamic = true;
   state.rigs.push(rig);
+  tutCheck();
   toast('🖥️ ' + rig.name + ' gebaut! (' + fmtHash(rig.hash) + ')', 'green');
   return rig;
 }
@@ -919,6 +1017,7 @@ function buyBuilding(type) {
   entry.mesh = type === 'rack' ? buildRackMesh(slot) : buildContainerMesh(slot);
   entry.mesh.userData.dynamic = true;
   state.buildings.push(entry);
+  tutCheck();
   toast('🏗️ ' + def.name + ' errichtet!', 'green');
 }
 function buyGrid() {
@@ -971,6 +1070,7 @@ function openTerminal(tab, from) {
     + (API.online ? ' · Online: ' + API.user : ' · Offline-Modus');
   $('terminal').classList.remove('hidden');
   document.exitPointerLock();
+  tutCheck();      // Tutorial-Schritt 0 (Terminal öffnen)
   renderTab();
 }
 function closeTerminal() {
@@ -1064,6 +1164,7 @@ async function doTrade(sym, kind) {
     // Transaktion lokal buchen (Server liefert Kurs zurück)
     const units = kind === 'buy' ? (amt * (1 - FEE)) / d.price : amt / d.price;
     addTxn(kind, sym, units, amt, d.price);
+    tutCheck();
     toast((kind === 'buy' ? '📈 ' : '📉 ') + d.msg);
   } else {
     const m = market[sym], h = holdings(sym);
@@ -1075,6 +1176,7 @@ async function doTrade(sym, kind) {
       h.hold += units;
       state.money -= val;
       addTxn('buy', sym, units, val, m.price);
+      tutCheck();
       toast('📈 ' + units.toFixed(4) + ' ' + sym + ' gekauft für ' + fmtMoney(val));
     } else {
       const val = Math.min(amt, h.hold * m.price);
@@ -1138,7 +1240,13 @@ function renderBuild(body) {
     + '<div style="margin-top:12px"><button class="btn primary" id="btnBuild">PC zusammenbauen</button></div></div>'
     + '<div class="card goalbox"><h3>🎯 Ziel: Krypto-Imperium</h3><div class="sub">Erreiche '+fmtHash(GOAL_HASH)+' Hashrate und '+fmtMoney(GOAL_WEALTH)+' Gesamtvermögen.</div>'
     + goalBar('Hashrate', totalHash(), GOAL_HASH, fmtHash)
-    + goalBar('Vermögen', wealth(), GOAL_WEALTH, fmtMoney) + '</div>';
+    + goalBar('Vermögen', wealth(), GOAL_WEALTH, fmtMoney) + '</div>'
+    + (state.hw
+        ? '<div class="card"><h3>🔐 Hardware-Wallet</h3><div class="sub" style="margin:0"><span class="tag on">AKTIV</span> Deine Coins sind vor Hackerangriffen geschützt.</div></div>'
+        : '<div class="card" style="border-color:var(--gold)"><h3>🔐 Hardware-Wallet — Schutz vor Hacks</h3>'
+        + '<div class="sub">Sichert alle deine Coins offline ab. Ohne sie können Hacker bei Crash-News 15 % deines Depots stehlen!</div>'
+        + '<div class="rigRow"><span class="gold" style="font-size:20px;font-weight:700">$5.000</span>'
+        + '<button class="btn primary" id="btnHW">Kaufen</button></div></div>');
   const updatePrev = () => {
     const p = { cpu:+$('selCpu').value, ram:+$('selRam').value, psu:+$('selPsu').value, gpu:+$('selGpu').value, count:+$('selCount').value };
     const gpu = GPUS[p.gpu], cpu = CPUS[p.cpu], ram = RAMS[p.ram], psu = PSUS[p.psu];
@@ -1161,6 +1269,15 @@ function renderBuild(body) {
   const pvParts = () => ({ cpu:+$('selCpu').value, ram:+$('selRam').value, psu:+$('selPsu').value, gpu:+$('selGpu').value, count:+$('selCount').value });
   updatePrev();
   updatePCPreview(pvParts());
+  const btnHW = $('btnHW');
+  if (btnHW) btnHW.onclick = () => {
+    if (state.money < 5000) { toast('❌ Hardware-Wallet kostet $5.000!'); return; }
+    state.money -= 5000;
+    state.hw = true;
+    toast('🔐 Hardware-Wallet gekauft — dein Depot ist jetzt geschützt!', 'green');
+    tutCheck();
+    renderTab();
+  };
   ['selCpu','selRam','selPsu','selGpu','selCount'].forEach(id => {
     const old = $(id).onchange;
     $(id).onchange = () => { old(); updatePCPreview(pvParts()); };
@@ -1339,7 +1456,8 @@ function serialize() {
   return {
     money: state.money, coins: state.coins, minedCoin: state.minedCoin,
     gridLevel: state.gridLevel, rigSeq: state.rigSeq, playSeconds: state.playSeconds,
-    wallet: state.wallet,
+    wallet: state.wallet, hw: !!state.hw,
+    tutorial: state.tutorial || { step:0, claimed:false },
     rigs: state.rigs.map(r => ({ id:r.id, name:r.name, starter:r.starter, parts:r.parts, hash:r.hash, power:r.power })),
     buildings: state.buildings.map(b => ({ type:b.type })),
   };
@@ -1352,7 +1470,10 @@ function applyServerState(s) {
   state.gridLevel = s.gridLevel ?? state.gridLevel;
   state.playSeconds = s.playSeconds ?? state.playSeconds;
   if (s.wallet) state.wallet = s.wallet;
+  state.hw = !!s.hw;
+  state.tutorial = s.tutorial || state.tutorial;
   ensureWallet();
+  ensureTut();
   const oldRigs = state.rigs, oldB = state.buildings;
   state.rigs = s.rigs ?? state.rigs;
   state.buildings = s.buildings ?? state.buildings;
@@ -1374,7 +1495,10 @@ function loadLocal() {
       gridLevel:d.gridLevel||0, rigSeq:d.rigSeq||1, playSeconds:d.playSeconds||0,
       rigs:d.rigs||[], buildings:d.buildings||[],
     });
+    state.hw = !!d.hw;
+    state.tutorial = d.tutorial || { step:0, claimed:false };
     ensureWallet();
+    ensureTut();
     rebuildAllMeshes();
     return true;
   } catch (e) { return false; }
@@ -1481,18 +1605,18 @@ function animate(now) {
     lastInc = r.income; lastPow = r.power;
   }
   hudTimer += dt;
-  if (hudTimer > 0.25) { hudTimer = 0; updateHUD(lastInc, lastPow); }
+  if (hudTimer > 0.25) { hudTimer = 0; updateHUD(lastInc, lastPow); tutRender(); }
 
   // Tag/Nacht
   dayT = (dayT + dt / 240) % 1;
   const elev = Math.sin(dayT * Math.PI * 2);
   const dayF = Math.max(0, Math.min(1, elev * 2 + 0.3));
-  const night = new THREE.Color(0x0a0d18), dayC = new THREE.Color(0x8ecfff);
+  const night = new THREE.Color(0x2b3a5c), dayC = new THREE.Color(0xa6d9ff);
   scene.background.copy(night).lerp(dayC, dayF);
   scene.fog.color.copy(scene.background);
   sun.position.set(Math.cos(dayT*Math.PI*2)*100, Math.max(5, elev*120), 40);
-  sun.intensity = Math.max(0, elev) * 1.5;
-  hemi.intensity = 0.15 + dayF * 0.6;
+  sun.intensity = Math.max(0.3, elev) * 1.8;
+  hemi.intensity = 0.55 + dayF * 0.7;
 
   // LEDs
   const t = now / 1000;
