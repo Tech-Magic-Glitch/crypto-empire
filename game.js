@@ -111,7 +111,7 @@ function freshState() {
     wallet: { addr:{}, txns: [] }, hw: false, tutorial: { step:0, claimed:false },
     garage: [], activeCar: -1, weapon: false, settings: { news:true, tut:true },
     bank: 0, penthouse: false, admin: false,
-    employees: 0, houses: [],
+    employees: 0, houses: [], furniture: [],
     rigs: [ { id:0, name:'Starter-PC', starter:true,
       parts:{ cpu:0, ram:0, psu:0, gpu:1, count:1 }, hash:3, power:90 } ],
     buildings: [],
@@ -1081,7 +1081,8 @@ async function pollMarket() {   // Online-Modus: Kurse vom Server
 function totalHash() {
   return state.rigs.reduce((a, r) => a + r.hash, 0) +
          state.buildings.reduce((a, b) => a + BUILDINGS[b.type].hash, 0) +
-         (state.employees || 0) * EMPLOYEE.hash;
+         (state.employees || 0) * EMPLOYEE.hash +
+         (state.furniture || []).filter(id => id === 'pc').length;
 }
 function totalPower() {
   return state.rigs.reduce((a, r) => a + r.power, 0) +
@@ -1231,6 +1232,7 @@ function renderTab() {
   else if (activeTab === 'mp') renderMP(body);
   else if (activeTab === 'bank') renderBank(body);
   else if (activeTab === 'console') renderConsole(body);
+  else if (activeTab === 'home') renderHome(body);
   else if (activeTab === 'lb') renderLeaderboard(body);
   else renderHelp(body);
 }
@@ -1500,8 +1502,8 @@ function renderEstate(body) {
   /* --- Immobilien --- */
   const nFree = HOUSE_SLOTS.length - (state.houses || []).length;
   html += '<div class="card"><h3>🏠 Immobilien — Mieteinnahmen</h3>'
-    + '<div class="sub">Häuser entstehen <b>live an Bauplätzen in der Stadt</b> und zahlen dauerhaft Miete. '
-    + 'Noch <b>' + nFree + ' Bauplätze frei</b>.</div></div>';
+    + '<div class="sub">Häuser entstehen <b>live an Bauplätzen in der Stadt</b>, sind <b>begehbar</b> und zahlen dauerhaft Miete. '
+    + 'Im Terminal-Tab <b>🏠 Wohnsitz</b> kaufst du Möbel — Komfort erhöht die Miete! Noch <b>' + nFree + ' Bauplätze frei</b>.</div></div>';
   for (const t of HOUSE_TYPES) {
     const owned = (state.houses || []).filter(h => h.type === t.type).length;
     html += '<div class="card"><div class="rigRow"><div><h3>' + (t.type === 'haus' ? '🏡' : t.type === 'block' ? '🏢' : '🏰') + ' ' + t.name + '</h3>'
@@ -1653,7 +1655,7 @@ function serialize() {
     garage: state.garage || [], weapon: !!state.weapon,
     settings: state.settings || { news:true, tut:true },
     bank: state.bank || 0, penthouse: !!state.penthouse, admin: !!state.admin,
-    employees: state.employees || 0, houses: state.houses || [],
+    employees: state.employees || 0, houses: state.houses || [], furniture: state.furniture || [],
     tutorial: state.tutorial || { step:0, claimed:false },
     rigs: state.rigs.map(r => ({ id:r.id, name:r.name, starter:r.starter, parts:r.parts, hash:r.hash, power:r.power })),
     buildings: state.buildings.map(b => ({ type:b.type })),
@@ -1676,6 +1678,7 @@ function applyServerState(s) {
   state.admin = !!s.admin;
   state.employees = s.employees || 0;
   state.houses = s.houses || [];
+  state.furniture = s.furniture || [];
   state.tutorial = s.tutorial || state.tutorial;
   ensureWallet();
   ensureTut();
@@ -1710,6 +1713,7 @@ function loadLocal() {
     state.admin = !!d.admin;
     state.employees = d.employees || 0;
     state.houses = d.houses || [];
+    state.furniture = d.furniture || [];
     state.tutorial = d.tutorial || { step:0, claimed:false };
     ensureWallet();
     ensureTut();
@@ -2494,31 +2498,51 @@ const HOUSE_SLOTS = [
 const houseMeshes = [];
 function buildHouseMesh(t) {
   const g = new THREE.Group();
+  const wallH = t.type === 'block' ? 14 : t.type === 'villa' ? 5 : 3.6;
+  const wallC = new THREE.Color(t.color).lerp(new THREE.Color(0xffffff), 0.35);
+  const wallM = mat(wallC.getHex());
+  const T = 0.3, gap = 2.4;
+  /* Begehbare Wände mit Türlücke (Vorderseite +z) */
+  const back  = box(t.w, wallH, T, wallM); back.position.set(0, wallH/2, -t.d/2);
+  const left  = box(T, wallH, t.d, wallM); left.position.set(-t.w/2, wallH/2, 0);
+  const right = box(T, wallH, t.d, wallM); right.position.set(t.w/2, wallH/2, 0);
+  const segW = (t.w - gap) / 2;
+  const frontL = box(segW, wallH, T, wallM); frontL.position.set(-(gap/2 + segW/2), wallH/2, t.d/2);
+  const frontR = box(segW, wallH, T, wallM); frontR.position.set(gap/2 + segW/2, wallH/2, t.d/2);
+  const lintel = box(gap, wallH - 2.6, T, wallM); lintel.position.set(0, 2.6 + (wallH - 2.6)/2, t.d/2);
+  const roof = box(t.w + 1, 0.4, t.d + 1, mat(t.type === 'block' ? 0x4a505c : 0x7a4a2a));
+  roof.position.y = wallH + 0.2;
+  const floor = box(t.w - 0.6, 0.06, t.d - 0.6, mat(0x3a3430)); floor.position.y = 0.05;
+  const door = box(1.4, 2.2, 0.12, mat(0x0c0e14)); door.position.set(0, 1.1, t.d/2 + 0.08);
+  g.add(back, left, right, frontL, frontR, lintel, roof, floor, door);
   if (t.type === 'villa') {
-    const body = box(t.w, 5, t.d, mat(t.color)); body.position.y = 2.5;
-    const wing = box(t.w * 0.5, 3.4, t.d * 0.6, mat(0xdcd4be)); wing.position.set(-t.w*0.3, 1.7, t.d*0.2);
-    const roof = box(t.w + 1, 0.5, t.d + 1, mat(0x7a4a2a)); roof.position.y = 5.25;
-    const pool = box(5, 0.4, 3, mat(0x2fa8d8)); pool.position.set(t.w*0.2, 0.25, t.d*0.8);
-    g.add(body, wing, roof, pool);
-  } else if (t.type === 'block') {
-    const body = box(t.w, 14, t.d, mat(t.color)); body.position.y = 7;
-    const roof = box(t.w + 0.6, 0.5, t.d + 0.6, mat(0x4a505c)); roof.position.y = 14.25;
+    const wing = box(t.w * 0.5, 3.4, t.d * 0.6, mat(0xdcd4be)); wing.position.set(-t.w*0.42, 1.7, t.d*0.1);
+    const pool = box(5, 0.4, 3, mat(0x2fa8d8)); pool.position.set(t.w*0.2, 0.25, t.d*0.85);
+    g.add(wing, pool);
+  }
+  if (t.type === 'haus') {
+    const chim = box(0.7, 1.6, 0.7, mat(0x6a4a3a)); chim.position.set(t.w*0.3, wallH + 0.9, -t.d*0.2);
+    g.add(chim);
+  }
+  if (t.type === 'block') {
     const winM = new THREE.MeshBasicMaterial({ color:0xffe9a8 });
-    for (let f = 0; f < 4; f++) for (const side of [-1, 1]) {
+    for (let f2 = 1; f2 < 4; f2++) for (const side of [-1, 1]) {
       const win = new THREE.Mesh(new THREE.PlaneGeometry(t.w - 3, 1), winM);
-      win.position.set(0, 2.5 + f * 3.2, side * (t.d/2 + 0.06));
+      win.position.set(0, f2 * 3.2, side * (t.d/2 + 0.06));
       if (side < 0) win.rotation.y = Math.PI;
       g.add(win);
     }
-    g.add(body, roof);
-  } else {
-    const body = box(t.w, 4, t.d, mat(t.color)); body.position.y = 2;
-    const roof = box(t.w + 1.2, 2.2, t.d + 1.2, mat(0x8a3a2a)); roof.position.y = 5.1; roof.rotation.z = 0;
-    const chim = box(0.7, 1.6, 0.7, mat(0x6a4a3a)); chim.position.set(t.w*0.3, 5.4, -t.d*0.2);
-    g.add(body, roof, chim);
   }
-  const door = box(1.4, 2.2, 0.15, mat(0x0c0e14)); door.position.set(0, 1.1, t.d/2 + 0.08);
-  g.add(door);
+  /* Möbel im Innenraum platzieren */
+  (state.furniture || []).forEach((id, i) => {
+    const f = FURN.find(x => x.id === id);
+    if (!f || i >= FURN_SLOTS.length) return;
+    const m = buildFurnMesh(f, t.w, t.d);
+    m.position.set(FURN_SLOTS[i][0] * t.w, 0.08, FURN_SLOTS[i][1] * t.d);
+    if (f.id === 'kunst') m.position.set(0, 1.6, -t.d/2 + 0.5);
+    m.rotation.y = FURN_SLOTS[i][1] < 0 ? 0 : Math.PI;
+    g.add(m);
+  });
   return g;
 }
 function spawnHouseMeshes(animate) {
@@ -2533,16 +2557,23 @@ function spawnHouseMeshes(animate) {
     mesh.rotation.y = (h.slot % 2) * Math.PI;
     worldGroup.add(mesh);
     houseMeshes.push(mesh);
-    clearCollidersNear(slot.x, slot.z, 12);
-    addCollider(slot.x, slot.z, t.w + 1, t.d + 1);
-    if (animate) startConstruction(mesh, t.type === 'block' ? 8 : 6);
+    clearCollidersNear(slot.x, slot.z, 14);
+    /* Hitboxen: Wände einzeln, Tür frei — Haus ist begehbar! (rot = 0 oder PI) */
+    const T = 0.3, gap = 2.4, segW = (t.w - gap) / 2;
+    const backSign = (h.slot % 2) === 0 ? -1 : 1;   // Rückwand: z − d/2 (rot 0) bzw. z + d/2 (rot PI)
+    const frontZ = slot.z - backSign * t.d/2;
+    addCollider(slot.x, slot.z + backSign * t.d/2, t.w, T);   // Rückwand
+    addCollider(slot.x - t.w/2, slot.z, T, t.d);              // Seitenwand links
+    addCollider(slot.x + t.w/2, slot.z, T, t.d);              // Seitenwand rechts
+    addCollider(slot.x - (gap/2 + segW/2), frontZ, segW, T);  // Vorderwand links
+    addCollider(slot.x + (gap/2 + segW/2), frontZ, segW, T);  // Vorderwand rechts
   });
 }
 function houseRent() {
   return (state.houses || []).reduce((a, h) => {
     const t = HOUSE_TYPES.find(x => x.type === h.type);
     return a + (t ? t.rent : 0);
-  }, 0);
+  }, 0) * (1 + rentBonus());
 }
 function buyHouse(type, free) {
   const t = HOUSE_TYPES.find(x => x.type === type);
@@ -2603,6 +2634,117 @@ function updateNPCs(dt) {
     m.rotation.y = Math.atan2(dx, dz);
     m.position.y = Math.abs(Math.sin(performance.now() / 130 + m.position.x)) * 0.05;
   }
+}
+
+/* ---------------- Wohnsitz: Möbel & Komfort ---------------- */
+
+const FURN = [
+  { id:'sofa',    name:'🛋️ Designer-Sofa',    cost:2500,  comfort:3, color:0xd06a4a, sub:'Gemütliche Couch für die Ecke' },
+  { id:'tv',      name:'📺 75-Zoll TV',        cost:1800,  comfort:2, color:0x101318, sub:'Börsenkurse im Wohnzimmer' },
+  { id:'bett',    name:'🛏️ Boxspring-Bett',    cost:1200,  comfort:2, color:0x8a94a8, sub:'Schlafen nach Nachtschicht' },
+  { id:'pc',      name:'🖥️ Gaming-Setup',      cost:6000,  comfort:4, color:0x4da3ff, sub:'RAM-Dual-Use: +1 MH/s Hashrate!' },
+  { id:'pflanze', name:'🪴 Monstera',           cost:400,   comfort:1, color:0x2fd573, sub:'Grüne Augenweide' },
+  { id:'kunst',   name:'🖼️ Original-Gemälde',  cost:12000, comfort:6, color:0xffc94d, sub:'Status für privilegierte Gäste' },
+];
+const FURN_SLOTS = [ [-0.62,-0.62], [0,-0.62], [0.62,-0.62], [-0.62,0.55], [0,0.05], [0.62,0.05] ];  // relativ zu w/d
+function furnOwned(id) { return (state.furniture || []).includes(id); }
+function comfortLevel() {
+  return (state.furniture || []).reduce((a, id) => {
+    const f = FURN.find(x => x.id === id);
+    return a + (f ? f.comfort : 0);
+  }, 0);
+}
+function rentBonus() { return Math.min(0.25, comfortLevel() * 0.015); }   // bis +25 % Miete
+function buildFurnMesh(f, w, d) {
+  const g = new THREE.Group();
+  if (f.id === 'sofa') {
+    const seat = box(1.6, 0.45, 0.8, mat(f.color)); seat.position.y = 0.25;
+    const back = box(1.6, 0.6, 0.25, mat(f.color)); back.position.set(0, 0.7, -0.3);
+    const arm1 = box(0.25, 0.35, 0.8, mat(f.color)); arm1.position.set(-0.9, 0.35, 0);
+    const arm2 = arm1.clone(); arm2.position.x = 0.9;
+    g.add(seat, back, arm1, arm2);
+  } else if (f.id === 'tv') {
+    const stand = box(0.8, 0.5, 0.4, mat(0x2a2f3a)); stand.position.y = 0.25;
+    const frame = box(1.7, 1, 0.08, mat(0x0c0e14)); frame.position.y = 1.1;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.85),
+      new THREE.MeshBasicMaterial({ color:0x39d98a }));
+    screen.position.set(0, 1.1, 0.05);
+    g.add(stand, frame, screen);
+  } else if (f.id === 'bett') {
+    const frame = box(1.6, 0.4, 2.1, mat(0x5a4632)); frame.position.y = 0.2;
+    const mat2 = box(1.5, 0.2, 1.9, mat(0xe8e2d0)); mat2.position.y = 0.5;
+    const pillow = box(0.9, 0.15, 0.4, mat(0xffffff)); pillow.position.set(0, 0.62, -0.7);
+    g.add(frame, mat2, pillow);
+  } else if (f.id === 'pc') {
+    const desk = box(1.7, 0.08, 0.8, mat(0x5a4632)); desk.position.y = 0.75;
+    const leg1 = box(0.08, 0.75, 0.7, mat(0x3a2e22)); leg1.position.set(-0.8, 0.37, 0);
+    const leg2 = leg1.clone(); leg2.position.x = 0.8;
+    const mon = box(0.9, 0.5, 0.05, mat(0x101318)); mon.position.set(0, 1.15, -0.2);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.42),
+      new THREE.MeshBasicMaterial({ color:0x4da3ff }));
+    scr.position.set(0, 1.15, -0.16);
+    const tower = box(0.3, 0.7, 0.6, mat(0x181c24)); tower.position.set(0.7, 0.4, 0);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.08),
+      new THREE.MeshBasicMaterial({ color:0x2fd573 }));
+    led.position.set(0.7, 0.6, 0.31);
+    g.add(desk, leg1, leg2, mon, scr, tower, led);
+  } else if (f.id === 'pflanze') {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.4, 8), mat(0xa8683a));
+    pot.position.y = 0.2;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), mat(f.color));
+    leaf.position.y = 0.85;
+    leaf.scale.set(1, 1.4, 1);
+    g.add(pot, leaf);
+  } else if (f.id === 'kunst') {
+    const frame = box(1.4, 1, 0.08, mat(0x8a6a2a));
+    const canvas = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8),
+      new THREE.MeshBasicMaterial({ color:0xff9d5d }));
+    canvas.position.z = 0.05;
+    g.add(frame, canvas);
+    g.position.y = 1.6;   // hängt an der Wand
+  }
+  return g;
+}
+function buyFurniture(id) {
+  const f = FURN.find(x => x.id === id);
+  if (!f || furnOwned(id)) return;
+  if (state.money < f.cost) { toast('❌ ' + f.name + ' kostet ' + fmtMoney(f.cost) + '!'); return; }
+  state.money -= f.cost;
+  state.furniture.push(id);
+  spawnHouseMeshes(false);   // Möbel erscheinen sofort in allen deinen Häusern
+  toast('🛋️ ' + f.name + ' gekauft! Schau in deinem Haus vorbei — Komfort +' + f.comfort, 'green');
+  saveLocal();
+}
+function renderHome(body) {
+  const houses = state.houses || [];
+  const comf = comfortLevel();
+  const bonus = rentBonus();
+  let html = '<div class="card"><h3>🏠 Dein Wohnsitz</h3>';
+  if (!houses.length) {
+    html += '<div class="sub">Du besitzt noch keine Immobilie — kauf ein Haus im <b>Bauamt</b> (Tab 🏗️ Ausbau) '
+      + 'und richte es hier ein. Möbel erscheinen <b>sichtbar im Haus</b>!</div></div>';
+  } else {
+    html += '<div class="sub">Lauf durch die Tür deines Hauses — deine Möbel stehen wirklich drin! '
+      + 'Komfort verbessert die Mieteinnahmen.</div>'
+      + '<div class="kv" style="margin-top:8px"><span>🏡 <b>' + houses.length + ' Immobilie(n)</b></span>'
+      + '<span>💰 <b>' + fmtMoney(houseRent()) + '/s Miete</b></span>'
+      + '<span class="green"><b>+' + Math.round(bonus * 100) + '% Miet-Bonus</b></span></div>'
+      + goalBar('Komfort', comf, 18, v => Math.round(v) + ' Pkt') + '</div>';
+  }
+  html += '<div class="card"><h3>🛋️ Möbel-Katalog</h3><div class="sub">Jedes Möbelstück bringt Komfort-Punkte: '
+    + 'je <b>1 Punkt = +1,5 % Miete</b> (max. +25 %). Das Gaming-Setup gibt zusätzlich <b>+1 MH/s</b>.</div></div>';
+  for (const f of FURN) {
+    const owned = furnOwned(f.id);
+    html += '<div class="card"><div class="rigRow"><div><h3>' + f.name + '</h3><div class="sub">' + f.sub + '</div>'
+      + '<div class="kv"><span>✨ <b>+' + f.comfort + ' Komfort</b></span>'
+      + (f.id === 'pc' ? '<span>⚙️ <b>+1 MH/s</b></span>' : '') + '</div></div>'
+      + '<div style="text-align:right"><div class="gold" style="font-size:20px;font-weight:700">' + fmtMoney(f.cost) + '</div>'
+      + (owned ? '<span class="tag on" style="margin-top:8px;display:inline-block">IM HAUS</span>'
+               : '<button class="btn primary" data-furn="' + f.id + '" style="margin-top:8px">Kaufen</button>')
+      + '</div></div></div>';
+  }
+  body.innerHTML = html;
+  body.querySelectorAll('[data-furn]').forEach(b => b.onclick = () => { buyFurniture(b.dataset.furn); renderTab(); });
 }
 
 /* ---------------- Hauptschleife ---------------- */
