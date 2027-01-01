@@ -29,18 +29,21 @@ Das Spiel + `server/`-Ordner auf einen PHP-Host legen (PHP 7.4+, `pdo_sqlite` �
 Die SQLite-Datenbank (`server/data.sqlite`) wird beim ersten Request automatisch angelegt.
 Vor dem Hochladen ggf. löschen, um Testdaten zu entfernen.
 
-## Variante C: Server auf dem eigenen PC (für Multiplayer mit Freunden)
+## Variante C: Server auf dem eigenen PC / Mac / Linux (Multiplayer im eigenen Netz)
 
-1. **`SERVER-STARTEN.bat` doppelklicken** (im Projektordner).
-2. Beim ersten Start lädt das Skript automatisch PHP 8.3 herunter (`dev/php/`) — einmalig, ~8 MB.
-3. Danach läuft der Server auf `http://localhost:8421` und der Browser öffnet sich von selbst.
-4. **Freunde / Handy im selben WLAN**: das Fenster zeigt deine WLAN-Adresse an,
+1. Auf der Hauptseite **„⬇️ Spiel + Server-Software herunterladen"** klicken und ZIP entpacken.
+2. Server starten:
+   - **Windows**: `SERVER-STARTEN.bat` doppelklicken (lädt PHP beim ersten Start automatisch)
+   - **macOS / Linux**: im Terminal `bash server-starten.sh` (PHP vorher installieren — der Befehl wird angezeigt, z. B. `sudo apt install php-cli php-sqlite3` oder `brew install php`)
+3. Der Server läuft auf `http://localhost:8421` und öffnet den Browser von selbst.
+4. **Freunde / Handy im selben WLAN**: das Fenster/Terminal zeigt die WLAN-Adresse an,
    z. B. `http://192.168.1.50:8421` — diese im Handy-Browser öffnen.
 5. Im Spiel: Account erstellen → **Taste L** bzw. Pause-Menü → „🌐 Lokaler Multiplayer starten" → Raum erstellen → Code teilen.
 
 Hinweise:
-- Das Fenster muss **offen bleiben**, solange gespielt wird (Strg+C oder Fenster schließen = Server aus).
+- Das Fenster/Terminal muss **offen bleiben**, solange gespielt wird (Strg+C = Server aus).
 - Windows-Firewall: beim ersten Start auf „Zulassen" klicken, sonst kommen Handys nicht rein.
+- macOS: ggf. Systemeinstellungen → Sicherheit → eingehende Verbindungen erlauben.
 - Spielstände liegen in `server/data.sqlite` — Backup = Datei kopieren.
 - Server ist nur im Heimnetz erreichbar (kein Port-Forwarding). Für Internet-Multiplayer: Variante B (PHP-Host).
 
