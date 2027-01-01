@@ -766,6 +766,10 @@ if (IS_TOUCH) {
 
   $('btnJump').onclick = () => tryJump();
   $('btnE').onclick = () => { if (!terminalOpen) tryInteract(); };
+  const bMap = $('btnMap');
+  if (bMap) bMap.onclick = () => {
+    if (!terminalOpen && $('menu').classList.contains('hidden') && !$('phone').classList.contains('up')) toggleMap();
+  };
   const bShoot = $('btnShoot');
   if (bShoot) bShoot.onclick = () => { if (!terminalOpen && $('menu').classList.contains('hidden')) tryShoot(); };
   const bMp = $('btnMp');
@@ -1971,14 +1975,34 @@ function drawMap(cv) {
   g.moveTo(0, -7*S); g.lineTo(5*S, 6*S); g.lineTo(-5*S, 6*S);
   g.closePath(); g.fill();
   g.restore();
+  // Legende (unten)
+  g.fillStyle = 'rgba(8,12,24,.75)';
+  g.fillRect(0, H - 16*S, W, 16*S);
+  g.font = Math.max(10, 8*S) + 'px Arial';
+  const leg = [['#ff5d5d', 'Du'], ['#ffcb3d', 'Basis'], ['#4da3ff', 'Shops'], ['#e8a04d', 'Häuser'], ['#c77dff', 'Multiplayer']];
+  let lx = 8*S;
+  for (const [c, t2] of leg) {
+    g.fillStyle = c;
+    g.beginPath(); g.arc(lx, H - 8*S, 3.5*S, 0, 7); g.fill();
+    g.fillStyle = '#d7dce6';
+    g.fillText(t2, lx + 5*S, H - 5*S);
+    lx += (t2.length * 5.5 + 16) * S;
+  }
 }
 function toggleMap() {
   const ov = $('mapOverlay');
   if (ov.classList.contains('hidden')) {
     ov.classList.remove('hidden');
     drawMap($('mapBig'));
-  } else ov.classList.add('hidden');
+    if (!mapRefreshTimer) mapRefreshTimer = setInterval(() => {
+      if (ov.classList.contains('hidden')) { clearInterval(mapRefreshTimer); mapRefreshTimer = null; return; }
+      drawMap($('mapBig'));
+    }, 800);
+  } else {
+    ov.classList.add('hidden');
+  }
 }
+let mapRefreshTimer = null;
 $('mapOverlay').onclick = () => $('mapOverlay').classList.add('hidden');
 
 /* ---------------- Multiplayer (Einladungscode) ---------------- */
