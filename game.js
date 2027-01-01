@@ -2250,6 +2250,11 @@ function applySettings() {
   if (!state.settings.tut) $('tutBox').classList.add('hidden');
 }
 $('pmResume').onclick = () => togglePause();
+/* Pause-Button oben rechts (wichtig für Handy — dort gibt es kein Esc) */
+if ($('btnPause')) $('btnPause').onclick = () => {
+  if (terminalOpen) closeTerminal();
+  else togglePause();
+};
 $('pmMp').onclick = () => {
   if (paused) { paused = false; $('pauseMenu').classList.add('hidden'); }
   openTerminal('mp', 'pc');

@@ -46,17 +46,30 @@ echo extension=mbstring>>dev\php\php.ini
 echo  [OK] PHP 8.3 installiert (dev\php)
 
 :run
+rem ---- Windows-Firewall: Port freigeben (Handy/Freunde koennen sonst NICHT verbinden!) ----
+netsh advfirewall firewall delete rule name="Crypto Empire Server" >nul 2>nul
+netsh advfirewall firewall add rule name="Crypto Empire Server" dir=in action=allow protocol=TCP localport=%PORT% >nul 2>nul
+if %errorlevel%==0 (
+    echo  [OK] Windows-Firewall: Port %PORT% wurde automatisch freigegeben.
+) else (
+    echo  [!] WICHTIG: Firewall-Regel konnte NICHT gesetzt werden!
+    echo      Rechtsclick auf diese Datei -^> "Als Administrator ausfuehren",
+    echo      sonst koennen Handy/Freunde NICHT verbinden.
+)
+
 rem ---- Eigene IP-Adressen anzeigen (fuer Handy/Freunde im WLAN) ----
 echo.
 echo  ================================================================
 echo    SPIELEN:
 echo     Dieser PC :  http://localhost:%PORT%
-for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /i "IPv4"') do (
-    for /f "tokens=* delims= " %%b in ("%%a") do echo     Im WLAN   :  http://%%b:%PORT%
+for /f "delims=" %%a in ('powershell -NoProfile -Command "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notmatch 'VMware|Loopback|vEthernet|Loopback Pseudo' -and $_.IPAddress -notmatch '^169\.' } | Select-Object -Expand IPAddress" 2^>nul') do (
+    echo     Im WLAN   :  http://%%a:%PORT%
 )
 echo  ---------------------------------------------------------------
-echo    Multiplayer: Spieler oeffnen die WLAN-Adresse im Browser,
-echo    Account erstellen, im Spiel Taste L bzw. "Raum erstellen".
+echo    Handy/Freunde: Adresse oben im Handy-Browser oeffnen ODER
+echo    auf der GitHub-Seite die IP eingeben ("Server verbinden").
+echo    Wichtig: Handy und PC muessen im GLEICHEN WLAN sein!
+echo    Multiplayer: im Spiel Taste L bzw. "Raum erstellen".
 echo  ================================================================
 echo.
 echo  [i] Server startet... Fenster OFFEN lassen zum Spielen!

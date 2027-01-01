@@ -50,6 +50,11 @@ elif command -v ifconfig >/dev/null 2>&1; then
     awk -v p=$PORT '{print "    Im WLAN   : http://" $2 ":" p}'
 fi
 echo "  ---------------------------------------------------------------"
+echo "    Handy/Freunde: Adresse oben im Handy-Browser öffnen ODER"
+echo "    auf der GitHub-Seite die IP eingeben („Server verbinden")."
+echo "    Wichtig: Handy und PC müssen im GLEICHEN WLAN/Netz sein!"
+echo "    Klappt es nicht? Firewall Port $PORT freigeben:"
+echo "      Linux: sudo ufw allow $PORT   ·   macOS: Systemeinst. → Netzwerk → Firewall"
 echo "    Multiplayer: im Spiel Taste L bzw. Pause-Menü → Multiplayer"
 echo "    Beenden    : Strg+C  (Fenster offen lassen, solange gespielt wird)"
 echo "  ================================================================"
