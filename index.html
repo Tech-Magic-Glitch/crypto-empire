@@ -201,16 +201,6 @@
   .setRow{display:flex;align-items:center;justify-content:space-between;gap:14px;
     padding:8px 2px;font-size:13px;color:var(--dim);text-align:left}
   .setRow input{width:18px;height:18px;accent-color:var(--gold)}
-
-  /* ---------- Querformat-Hinweis ---------- */
-  #rotateHint{position:fixed;inset:0;background:#0c101c;z-index:200;color:#fff;
-    display:none;flex-direction:column;align-items:center;justify-content:center;
-    text-align:center;font-size:18px;gap:14px;padding:30px}
-  #rotateHint .phone-rot{font-size:64px;animation:rot 2s ease-in-out infinite}
-  @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
-  @media (orientation:portrait) and (pointer:coarse){
-    #rotateHint{display:flex}
-  }
 </style>
 </head>
 <body>
@@ -328,13 +318,6 @@
   </div>
 </div>
 
-<!-- Querformat-Hinweis (Handy) -->
-<div id="rotateHint">
-  <div class="phone-rot">📱</div>
-  <div><b>Bitte drehe dein Handy ins Querformat</b><br>
-  <span style="color:#9fb3d9;font-size:14px">Crypto Empire spielt sich im Querformat am besten.</span></div>
-</div>
-
 <!-- Terminal -->
 <div id="terminal" class="hidden">
   <div id="termWin">
@@ -364,6 +347,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=11"></script>
+<script src="./game.js?v=12"></script>
 </body>
 </html>
