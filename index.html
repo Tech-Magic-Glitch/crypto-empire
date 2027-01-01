@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Crypto Empire — Vom Keller-PC zum Rechenzentrum</title>
 <style>
   :root{
@@ -41,6 +41,10 @@
   #account{margin-top:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
     padding:16px 22px;min-width:380px;max-width:440px}
   #accStatus{font-size:13px;color:var(--dim);margin-bottom:12px;text-align:center}
+  #serverConnect input{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);
+    padding:10px 12px;border-radius:6px;font-size:14px;margin-bottom:8px}
+  #serverConnect input:focus{outline:none;border-color:var(--accent)}
+  #serverConnect .btn{display:block;width:100%;margin-bottom:8px}
   #authForm input{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);
     padding:10px 12px;border-radius:6px;font-size:14px;margin-bottom:8px}
   #authForm input:focus{outline:none;border-color:var(--accent)}
@@ -165,13 +169,13 @@
   /* ---------- Touch-Steuerung (Handy) ---------- */
   canvas#gl{touch-action:none}
   #touchUI{position:fixed;inset:0;pointer-events:none;z-index:30}
-  #joyZone{position:absolute;left:22px;bottom:26px;width:130px;height:130px;
+  #joyZone{position:absolute;left:22px;bottom:calc(46px + env(safe-area-inset-bottom, 0px));width:130px;height:130px;
     border-radius:50%;background:rgba(120,160,255,.12);border:2px solid rgba(140,180,255,.35);
     pointer-events:auto;touch-action:none}
   #joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;
     border-radius:50%;background:rgba(120,180,255,.45);border:2px solid rgba(180,215,255,.6);
     transition:transform .05s}
-  #touchBtns{position:absolute;right:16px;bottom:26px;display:flex;flex-direction:column;gap:12px}
+  #touchBtns{position:absolute;right:16px;bottom:calc(46px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:12px}
   .tbtn{width:62px;height:62px;border-radius:50%;border:2px solid rgba(140,180,255,.4);
     background:rgba(20,30,60,.65);color:#fff;font-size:24px;pointer-events:auto;touch-action:manipulation}
   .tbtn:active{background:rgba(80,140,255,.6);transform:scale(1.08)}
@@ -223,6 +227,11 @@
 
   <div id="account">
     <div id="accStatus">Prüfe Server…</div>
+    <div id="serverConnect" class="hidden">
+      <input id="srvAddr" placeholder="IP des Server-PCs, z.B. 192.168.0.55" inputmode="url" autocomplete="off">
+      <button class="btn" id="btnSrvGo">🖥️ Über eigenen Server spielen</button>
+      <div class="dlHint">Server-PC läuft (SERVER-STARTEN.bat / bash server-starten.sh) und zeigt eine IP wie 192.168.x.x — Handy &amp; PC im <b>selben WLAN</b>. Es öffnet sich die Seite direkt vom Server: <b>vollem Modus</b> mit Accounts &amp; Multiplayer.</div>
+    </div>
     <div id="authForm" class="hidden">
       <input id="authUser" placeholder="Benutzername (3–20 Zeichen)" maxlength="20">
       <input id="authPass" type="password" placeholder="Passwort (min. 6 Zeichen)">
@@ -317,7 +326,7 @@
 <!-- Pause-Menü (Esc) -->
 <div id="pauseMenu" class="hidden">
   <div id="pauseBox">
-    <h2>⏸ PAUSE</h2>
+    <h2 id="pmTitle">⏸ PAUSE</h2>
     <button class="btn primary" id="pmResume">▶ Weiterspielen</button>
     <button class="btn" id="pmMp">🌐 Lokaler Multiplayer starten</button>
     <button class="btn" id="pmSave">💾 Speichern</button>
@@ -358,6 +367,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=17"></script>
+<script src="./game.js?v=18"></script>
 </body>
 </html>

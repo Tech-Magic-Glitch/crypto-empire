@@ -1767,8 +1767,8 @@ function setMenuStatus() {
     // Auf GitHub Pages ist Offline NORMAL — keine Fehlermeldung!
     el.innerHTML = '🎮 <b class="green">Bereit zum Spielen!</b> Du bist im Offline-Modus — '
       + 'dein Spielstand wird automatisch im Browser gespeichert.<br>'
-      + '<span class="dlHint">🌐 Für Accounts & Multiplayer mit Freunden: eigenen Server starten '
-      + '(siehe ⬇️ Download-Button)</span>';
+      + '<span class="dlHint">🌐 Für Accounts &amp; Multiplayer: eigenen Server starten — '
+      + 'IP unten eingeben oder ⬇️ herunterladen</span>';
     $('authForm').classList.add('hidden');
     $('userInfo').classList.add('hidden');
   } else {
@@ -1778,6 +1778,8 @@ function setMenuStatus() {
   }
   $('btnPlay').textContent = API.user ? '🎮 Spielen (' + API.user + ')' : '🎮 Offline spielen';
   $('btnContinue').classList.toggle('hidden', !!API.user || !localStorage.getItem('cryptoEmpireSave'));
+  const sc = $('serverConnect');
+  if (sc) sc.classList.toggle('hidden', !!API.online); // nur zeigen, wenn kein Server da ist
 }
 $('btnLogin').onclick = async () => {
   $('authMsg').textContent = '';
@@ -2444,7 +2446,16 @@ function renderConsole(body) {
   $('conIn').onkeydown = e => { if (e.key === 'Enter') send(); };
 }
 
-/* Geheim-Zugang zur Konsole: Tippe "cheat" im Spiel */
+/* Geheim-Zugang zur Konsole: Tippe "cheat" im Spiel — oder tippe am Handy 5× auf "⏸ PAUSE" */
+function unlockConsole() {
+  const tc = $('tabConsole');
+  if (tc && tc.classList.contains('hidden')) {
+    tc.classList.remove('hidden');
+    toast('💻 Geheim-Konsole freigeschaltet! (Terminal-Tab)', 'gold');
+  } else if (tc) {
+    toast('💻 Konsole bereits freigeschaltet');
+  }
+}
 let secretBuf = '';
 addEventListener('keydown', e => {
   if (!e.key || e.key.length !== 1) return;
@@ -2452,13 +2463,36 @@ addEventListener('keydown', e => {
   secretBuf = (secretBuf + e.key.toLowerCase()).slice(-5);
   if (secretBuf === 'cheat') {
     secretBuf = '';
-    const tc = $('tabConsole');
-    if (tc && tc.classList.contains('hidden')) {
-      tc.classList.remove('hidden');
-      toast('💻 Geheim-Konsole freigeschaltet! (Terminal-Tab)', 'gold');
-    }
+    unlockConsole();
   }
 });
+/* Handy: PAUSE-Titel 5× antippen (innerhalb 3 s) schaltet die Konsole frei */
+let pmTaps = 0, pmTapT = 0;
+const pmTitle = $('pmTitle');
+if (pmTitle) pmTitle.addEventListener('click', () => {
+  const now = Date.now();
+  if (now - pmTapT > 3000) pmTaps = 0;
+  pmTapT = now;
+  if (++pmTaps >= 5) { pmTaps = 0; unlockConsole(); }
+});
+
+/* ---- Server-Connect (GitHub Pages → eigener PHP-Server) ---- */
+(function initServerConnect() {
+  const box = $('serverConnect'), inp = $('srvAddr'), go = $('btnSrvGo');
+  if (!box || !inp || !go) return;
+  inp.value = localStorage.getItem('ce_srvAddr') || '';
+  const connect = () => {
+    let a = (inp.value || '').trim().replace(/^https?:/, '').replace(/^\/+/, '').replace(/\/.*$/, '');
+    if (!a) { inp.placeholder = 'Bitte IP eingeben, z.B. 192.168.0.55'; inp.focus(); return; }
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a) && !/^[a-z0-9.-]+$/i.test(a)) {
+      inp.value = ''; inp.placeholder = 'Ungültig — z.B. 192.168.0.55'; return;
+    }
+    localStorage.setItem('ce_srvAddr', a);
+    location.href = 'http://' + a + ':8421/';
+  };
+  go.addEventListener('click', connect);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+})();
 
 /* ============================================================
    v8b: Live-Bau · Mitarbeiter · Immobilien (Häuser & Wohnblöcke)
