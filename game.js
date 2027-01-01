@@ -2404,7 +2404,7 @@ function runCommand(raw) {
   switch (cmd) {
     case '/geld': {
       const v = parseFloat(arg[0]) || 0;
-      state.money += v;
+      state.money = Math.max(0, state.money + v);
       conPrint('💰 ' + (v >= 0 ? '+' : '') + fmtMoney(v) + ' Bargeld.', 'green');
       break;
     }
@@ -2412,6 +2412,7 @@ function runCommand(raw) {
       const sym = (arg[0] || '').toUpperCase();
       const n = parseFloat(arg[1]) || 0;
       if (!COINS.find(c => c.sym === sym)) { conPrint('⛔ Unbekannter Coin (z. B. /coin DOGZ 100)', 'red'); break; }
+      if (n < 0) { conPrint('⛔ Negativer Betrag geht nicht — nutze /geld fürs Entfernen.', 'red'); break; }
       holdings(sym).hold += n;
       conPrint('🪙 +' + n + ' ' + sym + ' ins Depot.', 'green');
       break;
@@ -2429,6 +2430,7 @@ function runCommand(raw) {
     case '/tp': {
       const x = parseFloat(arg[0]), z = parseFloat(arg[1]);
       if (isNaN(x) || isNaN(z)) { conPrint('⛔ Nutzung: /tp 90 -98', 'red'); break; }
+      if (driving >= 0) { exitCar(); }  // sonst schnappt das Auto den Spieler sofort zurück
       player.x = Math.max(-340, Math.min(340, x));
       player.z = Math.max(-340, Math.min(340, z));
       player.y = 1.65; player.vy = 0; player.onGround = true;
@@ -2441,6 +2443,7 @@ function runCommand(raw) {
       break;
     }
     case '/auto': {
+      ensureGar();
       const i = (parseInt(arg[0]) || 1) - 1;
       if (!CARS[i]) { conPrint('⛔ Nutzung: /auto 1-3', 'red'); break; }
       state.garage.push({ type: i });
@@ -2466,13 +2469,15 @@ function runCommand(raw) {
     case '/haus': {
       const type = (arg[0] || 'haus');
       if (!HOUSE_TYPES.find(t => t.type === type)) { conPrint('⛔ Nutzung: /haus haus|block|villa', 'red'); break; }
+      if ((state.houses || []).length >= HOUSE_SLOTS.length) { conPrint('❌ Keine Bauplätze mehr frei — die Stadt ist voll!', 'red'); break; }
       buyHouse(type, true);
       conPrint('🏠 Baubefehl ausgeführt (gratis, Admin).', 'green');
       break;
     }
     case '/mitarbeiter': {
+      ensureGar();
       const n = parseInt(arg[0]) || 1;
-      state.employees = Math.min(EMPLOYEE.max, (state.employees || 0) + n);
+      state.employees = Math.max(0, Math.min(EMPLOYEE.max, (state.employees || 0) + n));
       spawnWorkers();
       conPrint('🧑‍🔧 ' + n + ' Mitarbeiter eingestellt (gratis, Admin).', 'green');
       break;
