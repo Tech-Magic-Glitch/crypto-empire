@@ -119,7 +119,7 @@ function freshState() {
   return {
     money: 500, coins: {}, minedCoin: 'BTQ', gridLevel: 0, rigSeq: 1, playSeconds: 0,
     wallet: { addr:{}, txns: [] }, hw: false, tutorial: { step:0, claimed:false },
-    garage: [], activeCar: -1, weapon: false, settings: { news:true, tut:true },
+    garage: [], activeCar: -1, weapon: false, weaponLvl: 0, settings: { news:true, tut:true },
     bank: 0, penthouse: false, admin: false,
     employees: 0, houses: [], furniture: [],
     rigs: [ { id:0, name:'Starter-PC', starter:true,
@@ -313,7 +313,13 @@ const SHOP = {
   bauamt:   { x:-90, z: 22,  name:'BAUAMT',        color:'#2fd573', tab:'estate', label:'Racks, Container & Stromnetz kaufen' },
   autohaus: { x:150, z:-38,  name:'AUTOHAUS',      color:'#ff7d95', tab:'garage', label:'Autos kaufen & fahren' },
   bank:     { x: 90, z:142,  name:'BANK',          color:'#34d399', tab:'bank',   label:'Konto: Einzahlen, Zinsen kassieren' },
+  waffen:   { x:150, z:142,  name:'WAFFENSHOP',    color:'#ff5d5d', tab:'weapons', label:'Waffen für Multiplayer-Duelle kaufen' },
 };
+const WEAPONS = [
+  { name:'Paintball-Marker', cost:1500,  pay:50,  range:20, icon:'🎨', desc:'Einstiegsmodell — Treffer zahlt dir $50. Reichweite 20 m.' },
+  { name:'Nerf-Blaster',     cost:5000,  pay:120, range:28, icon:'🔫', desc:'Mehr Schmerz, mehr Kasse — Treffer zahlt $120. Reichweite 28 m.' },
+  { name:'Laser-Blaster',    cost:15000, pay:300, range:40, icon:'⚡', desc:'Profi-Ausrüstung — Treffer zahlt $300. Reichweite 40 m.' },
+];
 const PENTHOUSE_POS = { x:-30, z:142 };
 const CARS = [
   { name:'Rostlaube 500',  cost:2000,  speed:10, color:0xb0a23a },
@@ -864,7 +870,7 @@ function tryInteract() {
 }
 function tryShopKey() {
   if (terminalOpen) { closeTerminal(); return; }
-  for (const key of ['techmart', 'bauamt', 'autohaus', 'bank']) {
+  for (const key of ['techmart', 'bauamt', 'autohaus', 'bank', 'waffen']) {
     const p = shopPos(key);
     if (Math.hypot(player.x - p.x, player.z - p.z) < 7) {
       openTerminal(SHOP[key].tab, key);
@@ -1221,7 +1227,7 @@ function openTerminal(tab, from) {
   terminalOpen = true;
   activeTab = tab || activeTab;
   termFrom = from || 'pc';
-  const locNames = { pc:'Heim-PC', techmart:'TechMart', boerse:'Börse', bauamt:'Bauamt', phone:'Handy-App' };
+  const locNames = { pc:'Heim-PC', techmart:'TechMart', boerse:'Börse', bauamt:'Bauamt', bank:'Bank', autohaus:'Autohaus', waffen:'Waffenshop', phone:'Handy-App' };
   $('termTitle').textContent = 'CryptoOS 2.0 — ' + (locNames[termFrom] || 'Terminal')
     + (API.online ? ' · Online: ' + API.user : ' · Offline-Modus');
   $('terminal').classList.remove('hidden');
@@ -1248,6 +1254,7 @@ function renderTab() {
   else if (activeTab === 'rigs') renderRigs(body);
   else if (activeTab === 'wallet') renderWallet(body);
   else if (activeTab === 'garage') renderGarage(body);
+  else if (activeTab === 'weapons') renderWeapons(body);
   else if (activeTab === 'mp') renderMP(body);
   else if (activeTab === 'bank') renderBank(body);
   else if (activeTab === 'console') renderConsole(body);
@@ -1410,11 +1417,13 @@ function renderBuild(body) {
         + '<div class="rigRow"><span class="gold" style="font-size:20px;font-weight:700">$5.000</span>'
         + '<button class="btn primary" id="btnHW">Kaufen</button></div></div>')
     + (state.weapon
-        ? '<div class="card"><h3>🔫 Paintball-Waffe</h3><div class="sub" style="margin:0"><span class="tag on">AKTIV</span> Für lokale Multiplayer-Duelle: Ziel anvisieren, <b>F</b> drücken.</div></div>'
-        : '<div class="card" style="border-color:var(--red)"><h3>🔫 Paintball-Waffe — Multiplayer-Duelle</h3>'
-        + '<div class="sub">Ungefährliche Farbkugeln für lokale Runden. Treffer = Ziel zahlt dir $50. Maximale Reichweite 20 m.</div>'
+        ? '<div class="card"><h3>' + WEAPONS[Math.max(0,(state.weaponLvl||1)-1)].icon + ' ' + WEAPONS[Math.max(0,(state.weaponLvl||1)-1)].name + '</h3>'
+        + '<div class="sub" style="margin:0"><span class="tag on">AKTIV</span> Bereit für Multiplayer-Duelle: Ziel anvisieren, <b>F</b> drücken. '
+        + 'Upgrades gibt\'s im <b>WAFFENSHOP</b> (Süd-Ost-Ecke).</div></div>'
+        : '<div class="card" style="border-color:var(--red)"><h3>🔫 Waffen — Multiplayer-Duelle</h3>'
+        + '<div class="sub">Treffer im Multiplayer = Ziel zahlt dir Geld. Einstiegsmodell hier, größere Waffen im <b>WAFFENSHOP</b> (Süd-Ost-Ecke der Karte).</div>'
         + '<div class="rigRow"><span class="gold" style="font-size:20px;font-weight:700">$1.500</span>'
-        + '<button class="btn primary" id="btnWeapon">Kaufen</button></div></div>');
+        + '<button class="btn primary" id="btnWeapon">Paintball kaufen</button></div></div>');
   const updatePrev = () => {
     const p = { cpu:+$('selCpu').value, ram:+$('selRam').value, psu:+$('selPsu').value, gpu:+$('selGpu').value, count:+$('selCount').value };
     const gpu = GPUS[p.gpu], cpu = CPUS[p.cpu], ram = RAMS[p.ram], psu = PSUS[p.psu];
@@ -1448,10 +1457,11 @@ function renderBuild(body) {
   };
   const btnWpn = $('btnWeapon');
   if (btnWpn) btnWpn.onclick = () => {
-    if (state.money < 1500) { toast('❌ Paintball-Waffe kostet $1.500!'); return; }
+    if (state.money < 1500) { toast('❌ Paintball-Marker kostet $1.500!'); return; }
     state.money -= 1500;
+    state.weaponLvl = Math.max(state.weaponLvl || 0, 1);
     state.weapon = true;
-    toast('🔫 Paintball-Waffe gekauft — bereit für Multiplayer-Duelle! (F zum Schießen)', 'green');
+    toast('🎨 Paintball-Marker gekauft — bereit für Multiplayer-Duelle! (F zum Schießen)', 'green');
     renderTab();
   };
   ['selCpu','selRam','selPsu','selGpu','selCount'].forEach(id => {
@@ -1671,7 +1681,7 @@ function serialize() {
     money: state.money, coins: state.coins, minedCoin: state.minedCoin,
     gridLevel: state.gridLevel, rigSeq: state.rigSeq, playSeconds: state.playSeconds,
     wallet: state.wallet, hw: !!state.hw,
-    garage: state.garage || [], weapon: !!state.weapon,
+    garage: state.garage || [], weapon: !!state.weapon, weaponLvl: state.weaponLvl || 0,
     settings: state.settings || { news:true, tut:true },
     bank: state.bank || 0, penthouse: !!state.penthouse, admin: !!state.admin,
     employees: state.employees || 0, houses: state.houses || [], furniture: state.furniture || [],
@@ -1691,6 +1701,8 @@ function applyServerState(s) {
   state.hw = !!s.hw;
   state.garage = s.garage || [];
   state.weapon = !!s.weapon;
+  state.weaponLvl = Math.max(0, Math.min(WEAPONS.length, (s.weaponLvl | 0) || (s.weapon ? 1 : 0)));
+  state.weapon = state.weaponLvl > 0;
   state.settings = s.settings || { news:true, tut:true };
   state.bank = s.bank || 0;
   state.penthouse = !!s.penthouse;
@@ -1726,6 +1738,8 @@ function loadLocal() {
     state.hw = !!d.hw;
     state.garage = d.garage || [];
     state.weapon = !!d.weapon;
+    state.weaponLvl = Math.max(0, Math.min(WEAPONS.length, (d.weaponLvl | 0) || (d.weapon ? 1 : 0)));
+    state.weapon = state.weaponLvl > 0;
     state.settings = d.settings || { news:true, tut:true };
     state.bank = d.bank || 0;
     state.penthouse = !!d.penthouse;
@@ -1934,6 +1948,40 @@ function renderGarage(body) {
   body.querySelectorAll('[data-car]').forEach(b => b.onclick = () => { buyCar(+b.dataset.car); renderTab(); });
 }
 function ensureGar() { if (!state.garage) state.garage = []; if (!state.settings) state.settings = { news:true, tut:true }; }
+
+function renderWeapons(body) {
+  let html = '<div class="hint" style="margin:0 0 12px">🔫 Waffen für <b>lokale Multiplayer-Duelle</b>: Ziel anvisieren, dann <b>F</b> (PC) oder 🔫-Button (Handy). '
+    + 'Treffer = Ziel zahlt dir den Schadensbetrag. Höhere Stufe = mehr Geld pro Treffer & mehr Reichweite.</div>';
+  WEAPONS.forEach((w, i) => {
+    const lvl = i + 1;
+    const owned = (state.weaponLvl || 0) >= lvl;
+    const current = (state.weaponLvl || 0) === lvl;
+    html += '<div class="card"' + (current ? ' style="border-color:var(--green)"' : '') + '>'
+      + '<div class="rigRow"><div><h3>' + w.icon + ' ' + w.name + '</h3>'
+      + '<div class="sub">' + w.desc + '</div>'
+      + '<div class="kv" style="margin-top:6px"><span>💰 <b>$' + w.pay + ' pro Treffer</b></span><span>📏 <b>' + w.range + ' m Reichweite</b></span></div></div>'
+      + '<div style="text-align:right">';
+    if (current) html += '<span class="tag on">✓ AUSGERÜSTET</span>';
+    else if (owned) html += '<span class="tag on">IM BESITZ</span>';
+    else html += '<div class="gold" style="font-size:20px;font-weight:700">' + fmtMoney(w.cost) + '</div>'
+      + '<button class="btn primary" data-wpn="' + lvl + '" style="margin-top:8px">'
+      + ((state.weaponLvl || 0) < lvl ? (state.weaponLvl ? '⚡ Upgrade' : 'Kaufen') : '') + '</button>';
+    html += '</div></div></div>';
+  });
+  html += '<div class="card"><h3>📦 So funktioniert ein Duell</h3><div class="sub">1. 🌐-Button → lokalen Multiplayer-Raum erstellen oder beitreten (Server nötig) · '
+    + '2. Auf den anderen Spieler zulaufen und ihn im Blick behalten · 3. <b>F</b> drücken bzw. 🔫-Button — der Treffer wird serverseitig verbucht und das Geld umgebucht.</div></div>';
+  body.innerHTML = html;
+  body.querySelectorAll('[data-wpn]').forEach(b => b.onclick = () => {
+    const lvl = +b.dataset.wpn, w = WEAPONS[lvl - 1];
+    if (state.money < w.cost) { toast('❌ ' + w.name + ' kostet ' + fmtMoney(w.cost) + '!'); return; }
+    state.money -= w.cost;
+    state.weaponLvl = lvl;
+    state.weapon = true;
+    toast('' + w.icon + ' ' + w.name + ' gekauft — bereit für Duelle! (F zum Schießen)', 'green');
+    tutCheck();
+    renderTab();
+  });
+}
 
 /* ---------------- Karte (M / Smartphone) ---------------- */
 
@@ -2166,9 +2214,10 @@ function renderMPList(d) {
 }
 function tryShoot() {
   if (terminalOpen || !state.weapon) return;
-  if (!MP.active) { toast('🔫 Die Paintball-Waffe wirkt nur im Multiplayer-Raum!'); return; }
-  // Nächstes Ziel: < 20 m, im Sichtkegel
-  let best = null, bd = 20;
+  const wpn = WEAPONS[Math.max(0, (state.weaponLvl || 1) - 1)];
+  if (!MP.active) { toast('🔫 Die ' + wpn.name + ' wirkt nur im Multiplayer-Raum!'); return; }
+  // Nächstes Ziel: < Reichweite, im Sichtkegel
+  let best = null, bd = wpn.range;
   for (const name in MP.avatars) {
     const a = MP.avatars[name];
     const dx = a.x - player.x, dz = a.z - player.z;
@@ -2179,7 +2228,7 @@ function tryShoot() {
     if (Math.abs(norm) < 0.7) { best = name; bd = d; }
   }
   if (!best) { toast('🎯 Kein Ziel in Reichweite/Sichtlinie'); return; }
-  API.post('mp_shoot', { code: MP.code, targetName: best }).then(d => {
+  API.post('mp_shoot', { code: MP.code, targetName: best, weaponLvl: state.weaponLvl || 1 }).then(d => {
     if (d.ok) toast('🎯 Treffer auf ' + best + '! +$' + Math.round(d.amount), 'green');
     else toast('❌ ' + d.error);
   });
@@ -2336,9 +2385,9 @@ function runCommand(raw) {
   const parts = raw.trim().split(/\s+/);
   const cmd = (parts[0] || '').toLowerCase();
   const arg = parts.slice(1);
-  const needAdmin = ['geld', 'coin', 'kurs', 'tp', 'auto', 'penthouse', 'tag', 'nacht', 'haus', 'mitarbeiter'];
+  const needAdmin = ['geld', 'coin', 'kurs', 'tp', 'auto', 'waffe', 'penthouse', 'tag', 'nacht', 'haus', 'mitarbeiter'];
   if (cmd === '/hilfe') {
-    conPrint('📖 Befehle: /admin · /geld X · /coin SYM X · /kurs SYM X · /tp X Z · /tag · /nacht · /auto 1-3 · /penthouse · /haus haus|block|villa · /mitarbeiter X · /clear', 'dim');
+    conPrint('📖 Befehle: /admin · /geld X · /coin SYM X · /kurs SYM X · /tp X Z · /tag · /nacht · /auto 1-3 · /waffe 1-3 · /penthouse · /haus haus|block|villa · /mitarbeiter X · /clear', 'dim');
     return;
   }
   if (cmd === '/clear') { conLog.length = 0; return; }
@@ -2392,6 +2441,14 @@ function runCommand(raw) {
       state.garage.push({ type: i });
       spawnGarageMeshes();
       conPrint('🚗 ' + CARS[i].name + ' in die Garage gestellt (beim Autohaus).', 'green');
+      break;
+    }
+    case '/waffe': {
+      const n = parseInt(arg[0]) || 0;
+      if (n < 1 || n > WEAPONS.length) { conPrint('⛔ Nutzung: /waffe 1-' + WEAPONS.length + '  (1=Paintball, 2=Nerf, 3=Laser)', 'red'); break; }
+      state.weaponLvl = n;
+      state.weapon = true;
+      conPrint(WEAPONS[n - 1].icon + ' ' + WEAPONS[n - 1].name + ' ausgerüstet (gratis, Admin).', 'green');
       break;
     }
     case '/penthouse': {

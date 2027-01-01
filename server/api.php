@@ -422,8 +422,19 @@ switch ($action) {
     if (!$me || !$t) fail('Spieler nicht im Raum');
     $dist = sqrt(($me['x'] - $t['x'])**2 + ($me['z'] - $t['z'])**2);
     if ($dist > 20) fail('Ziel zu weit weg (' . round($dist) . ' m)');
-    $amount = 50.0;
+    // Waffen-Stufe des Schützen: 1=Paintball, 2=Nerf, 3=Laser (Betrag + Reichweite)
+    $WLVL = [1 => ['pay' => 50.0,  'range' => 20],
+             2 => ['pay' => 120.0, 'range' => 28],
+             3 => ['pay' => 300.0, 'range' => 40]];
+    $lvl = max(1, min(3, (int)($body['weaponLvl'] ?? 1)));
+    if ($dist > $WLVL[$lvl]['range']) fail('Ziel zu weit weg (' . round($dist) . ' m — max ' . $WLVL[$lvl]['range'] . ' m)');
+    $amount = $WLVL[$lvl]['pay'];
     $ts = getState($targetUid); $ms = getState((int)$u['id']);
+    // Cheat-Schutz: Schütze muss die Waffen-Stufe wirklich besitzen
+    $owned = max(0, min(3, (int)($ms['weaponLvl'] ?? (isset($ms['weapon']) && $ms['weapon'] ? 1 : 0))));
+    if ($lvl > max(1, $owned)) $lvl = max(1, $owned);
+    if ($dist > $WLVL[$lvl]['range']) fail('Ziel zu weit weg (' . round($dist) . ' m — max ' . $WLVL[$lvl]['range'] . ' m)');
+    $amount = $WLVL[$lvl]['pay'];
     if ($ts['money'] < $amount) { $amount = $ts['money']; }
     if ($amount < 1) fail('Ziel hat kein Geld');
     $ts['money'] -= $amount; $ms['money'] += $amount;
