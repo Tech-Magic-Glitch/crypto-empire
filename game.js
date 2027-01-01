@@ -1755,6 +1755,7 @@ setInterval(() => {
 
 function setMenuStatus() {
   const el = $('accStatus');
+  const isGitHub = location.hostname.includes('github.io');
   if (API.online) {
     el.innerHTML = API.user
       ? '🌐 Server <b class="green">online</b> — angemeldet als <b>'+API.user+'</b>'
@@ -1762,6 +1763,14 @@ function setMenuStatus() {
     $('authForm').classList.toggle('hidden', !!API.user);
     $('userInfo').classList.toggle('hidden', !API.user);
     if (API.user) $('accUser').textContent = API.user;
+  } else if (isGitHub) {
+    // Auf GitHub Pages ist Offline NORMAL — keine Fehlermeldung!
+    el.innerHTML = '🎮 <b class="green">Bereit zum Spielen!</b> Du bist im Offline-Modus — '
+      + 'dein Spielstand wird automatisch im Browser gespeichert.<br>'
+      + '<span class="dlHint">🌐 Für Accounts & Multiplayer mit Freunden: eigenen Server starten '
+      + '(siehe ⬇️ Download-Button)</span>';
+    $('authForm').classList.add('hidden');
+    $('userInfo').classList.add('hidden');
   } else {
     el.innerHTML = '📴 Kein Server erreichbar — <b>Offline-Modus</b> (Fortschritt im Browser)';
     $('authForm').classList.add('hidden');
@@ -2812,6 +2821,7 @@ state = freshState();
 market = freshMarket();
 buildWorld();
 spawnNPCs(26);   // Passanten bevölkern die Stadt
+if (location.hostname.includes('github.io')) setMenuStatus(); // GitHub Pages = sofort "Bereit zum Spielen"
 API.ping().then(setMenuStatus);
 
 let last = performance.now();
