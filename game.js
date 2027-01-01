@@ -691,6 +691,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB') tryShopKey();
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyF') tryShoot();
+  if (e.code === 'KeyL' && !terminalOpen && !$('phone').classList.contains('up')) openTerminal('mp', 'pc');
   if (e.code === 'Escape') {
     if (terminalOpen) closeTerminal();
     else if ($('phone').classList.contains('up')) $('phone').classList.remove('up');
@@ -767,6 +768,10 @@ if (IS_TOUCH) {
   $('btnE').onclick = () => { if (!terminalOpen) tryInteract(); };
   const bShoot = $('btnShoot');
   if (bShoot) bShoot.onclick = () => { if (!terminalOpen && $('menu').classList.contains('hidden')) tryShoot(); };
+  const bMp = $('btnMp');
+  if (bMp) bMp.onclick = () => {
+    if (!terminalOpen && $('menu').classList.contains('hidden') && !$('phone').classList.contains('up')) openTerminal('mp', 'pc');
+  };
   $('btnT').onclick = () => togglePhone();
   $('btnB').onclick = () => tryShopKey();
   $('btnRun').onclick = () => {
@@ -2151,6 +2156,10 @@ function applySettings() {
   if (!state.settings.tut) $('tutBox').classList.add('hidden');
 }
 $('pmResume').onclick = () => togglePause();
+$('pmMp').onclick = () => {
+  if (paused) { paused = false; $('pauseMenu').classList.add('hidden'); }
+  openTerminal('mp', 'pc');
+};
 $('pmSave').onclick = () => { saveGame(); toast('💾 Gespeichert!', 'green'); };
 $('pmQuit').onclick = () => location.reload();
 $('setNews').onchange = () => { state.settings.news = $('setNews').checked; applySettings(); };
@@ -2391,6 +2400,22 @@ function renderConsole(body) {
   $('conSend').onclick = send;
   $('conIn').onkeydown = e => { if (e.key === 'Enter') send(); };
 }
+
+/* Geheim-Zugang zur Konsole: Tippe "cheat" im Spiel */
+let secretBuf = '';
+addEventListener('keydown', e => {
+  if (!e.key || e.key.length !== 1) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  secretBuf = (secretBuf + e.key.toLowerCase()).slice(-5);
+  if (secretBuf === 'cheat') {
+    secretBuf = '';
+    const tc = $('tabConsole');
+    if (tc && tc.classList.contains('hidden')) {
+      tc.classList.remove('hidden');
+      toast('💻 Geheim-Konsole freigeschaltet! (Terminal-Tab)', 'gold');
+    }
+  }
+});
 
 /* ============================================================
    v8b: Live-Bau · Mitarbeiter · Immobilien (Häuser & Wohnblöcke)

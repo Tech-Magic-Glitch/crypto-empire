@@ -241,7 +241,7 @@
 
   <div id="controls">
     <b>W A S D</b> Bewegen &nbsp; <b>Leertaste</b> Springen &nbsp; <b>Shift</b> Sprinten<br>
-    <b>E</b> Interagieren &nbsp; <b>T</b> Markt (Handy) &nbsp; <b>B</b> Shop in der Nähe &nbsp; <b>Esc</b> Schließen<br>
+    <b>E</b> Interagieren &nbsp; <b>T</b> Markt (Handy) &nbsp; <b>B</b> Shop in der Nähe &nbsp; <b>L</b> Multiplayer &nbsp; <b>Esc</b> Menü<br>
     <span style="color:var(--dim)">🛒 Einkaufen nur in den Shops an der Nord-Straße: TechMart · Börse · Bauamt</span>
   </div>
 </div>
@@ -287,6 +287,7 @@
     <button class="tbtn" id="btnT">📱</button>
     <button class="tbtn" id="btnE" style="background:rgba(251,191,36,.5);border-color:#fbbf24">E</button>
     <button class="tbtn" id="btnShoot" style="background:rgba(255,93,93,.5);border-color:#ff5d5d">🔫</button>
+    <button class="tbtn" id="btnMp" style="background:rgba(199,125,255,.5);border-color:#c77dff">🌐</button>
   </div>
 </div>
 
@@ -317,6 +318,7 @@
   <div id="pauseBox">
     <h2>⏸ PAUSE</h2>
     <button class="btn primary" id="pmResume">▶ Weiterspielen</button>
+    <button class="btn" id="pmMp">🌐 Lokaler Multiplayer starten</button>
     <button class="btn" id="pmSave">💾 Speichern</button>
     <button class="btn" id="pmQuit">🚪 Beenden (Hauptmenü)</button>
     <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px">
@@ -353,7 +355,7 @@
       <div class="tab" data-tab="bank">🏦 Bank</div>
       <div class="tab" data-tab="home">🏠 Wohnsitz</div>
       <div class="tab" data-tab="mp">🌐 Multiplayer</div>
-      <div class="tab" data-tab="console">💻 Konsole</div>
+      <div class="tab hidden" id="tabConsole" data-tab="console">💻 Konsole</div>
       <div class="tab" data-tab="lb">🏆 Rangliste</div>
       <div class="tab" data-tab="help">❓ Hilfe</div>
     </div>
@@ -362,6 +364,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=10"></script>
+<script src="./game.js?v=11"></script>
 </body>
 </html>
