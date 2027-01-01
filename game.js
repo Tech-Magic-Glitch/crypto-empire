@@ -4,6 +4,16 @@
    ============================================================ */
 'use strict';
 
+/* Sicherheitsnetz: falls alter Browser-Cache noch den Querformat-Hinweis enthält → entfernen */
+(function () {
+  const kill = () => {
+    const rh = document.getElementById('rotateHint');
+    if (rh) { rh.remove(); console.log('rotateHint (Cache) entfernt'); }
+  };
+  kill();
+  document.addEventListener('DOMContentLoaded', kill);
+})();
+
 /* ---------------- Kataloge ---------------- */
 
 const COINS = [
