@@ -7,10 +7,19 @@
 /* ---------------- Kataloge ---------------- */
 
 const COINS = [
-  { sym:'BTQ',  name:'Bitquartz',  base:60000, vol:0.004, drift:0.00025, mineMult:1.00, color:'#f7931a' },
-  { sym:'ETR',  name:'Etherium',   base:3500,  vol:0.006, drift:0.00030, mineMult:1.12, color:'#8fa7ff' },
-  { sym:'SOLR', name:'Solarana',   base:120,   vol:0.011, drift:0.00040, mineMult:1.30, color:'#20e3b2' },
-  { sym:'DOGZ', name:'DogeZilla',  base:0.08,  vol:0.020, drift:0.00020, mineMult:1.75, color:'#ffc94d' },
+  // Blue Chips — stabil, langsam, solide
+  { sym:'BTQ',  name:'Bitquartz',  base:60000,  vol:0.004,  drift:0.00025, mineMult:1.00, color:'#f7931a', cat:'Blue Chip' },
+  { sym:'ETR',  name:'Etherium',   base:3500,   vol:0.006,  drift:0.00030, mineMult:1.12, color:'#8fa7ff', cat:'Blue Chip' },
+  { sym:'STBL', name:'StableCoin', base:1,      vol:0.0006, drift:0,       mineMult:0.80, color:'#2fd573', cat:'Stable' },
+  // Growth — mittelvolatil, gutes Mining
+  { sym:'SOLR', name:'Solarana',   base:120,    vol:0.011,  drift:0.00040, mineMult:1.30, color:'#20e3b2', cat:'Growth' },
+  { sym:'AXLR', name:'Axelarion',  base:42,     vol:0.013,  drift:0.00045, mineMult:1.38, color:'#c77dff', cat:'Growth' },
+  { sym:'RNKR', name:'Ronkoin',    base:8.5,    vol:0.015,  drift:0.00035, mineMult:1.45, color:'#4da3ff', cat:'Growth' },
+  { sym:'LNKW', name:'LinkWave',   base:15,     vol:0.010,  drift:0.00028, mineMult:1.25, color:'#2a5adf', cat:'Growth' },
+  // Memecoins — Casino! Extrem volatil, aber Mining-Jackpot
+  { sym:'DOGZ', name:'DogeZilla',  base:0.08,   vol:0.020,  drift:0.00020, mineMult:1.75, color:'#ffc94d', cat:'Meme' },
+  { sym:'PEPZ', name:'PepeZap',    base:0.0031, vol:0.028,  drift:0.00018, mineMult:1.90, color:'#3fd54d', cat:'Meme' },
+  { sym:'FROG', name:'FrogCoin',   base:0.00042,vol:0.034,  drift:0.00015, mineMult:2.10, color:'#8fd54d', cat:'Meme' },
 ];
 const CPUS = [
   { name:'Alter D420 (Dual-Core)', cost:0,    hash:0  },
@@ -101,6 +110,8 @@ function freshState() {
     money: 500, coins: {}, minedCoin: 'BTQ', gridLevel: 0, rigSeq: 1, playSeconds: 0,
     wallet: { addr:{}, txns: [] }, hw: false, tutorial: { step:0, claimed:false },
     garage: [], activeCar: -1, weapon: false, settings: { news:true, tut:true },
+    bank: 0, penthouse: false, admin: false,
+    employees: 0, houses: [],
     rigs: [ { id:0, name:'Starter-PC', starter:true,
       parts:{ cpu:0, ram:0, psu:0, gpu:1, count:1 }, hash:3, power:90 } ],
     buildings: [],
@@ -285,13 +296,15 @@ scene.add(worldGroup);
 const ledMats = [];
 let boardCtx = null, boardTex = null;
 
-/* Shop-Positionen */
+/* Shop-Positionen — über die ganze Stadt verteilt */
 const SHOP = {
-  techmart: { x:-30, z:34, name:'TechMart',      color:'#4da3ff', tab:'build',  label:'Hardware kaufen (PC bauen)' },
-  boerse:   { x:  0, z:34, name:'BÖRSE',         color:'#ffc94d', tab:'trade',  label:'Kryptowährungen handeln' },
-  bauamt:   { x: 30, z:34, name:'BAUAMT',        color:'#2fd573', tab:'estate', label:'Racks, Container & Stromnetz kaufen' },
-  autohaus: { x: 60, z:34, name:'AUTOHAUS',      color:'#ff7d95', tab:'garage', label:'Autos kaufen & fahren' },
+  techmart: { x:-90, z:-38,  name:'TechMart',      color:'#4da3ff', tab:'build',  label:'Hardware kaufen (PC bauen)' },
+  boerse:   { x: 30, z: 22,  name:'BÖRSE',         color:'#ffc94d', tab:'trade',  label:'Kryptowährungen handeln' },
+  bauamt:   { x:150, z: 82,  name:'BAUAMT',        color:'#2fd573', tab:'estate', label:'Racks, Container & Stromnetz kaufen' },
+  autohaus: { x: 90, z:-98,  name:'AUTOHAUS',      color:'#ff7d95', tab:'garage', label:'Autos kaufen & fahren' },
+  bank:     { x:-150, z: 82, name:'BANK',          color:'#34d399', tab:'bank',   label:'Konto: Einzahlen, Zinsen kassieren' },
 };
+const PENTHOUSE_POS = { x:-30, z:142 };
 const CARS = [
   { name:'Rostlaube 500',  cost:2000,  speed:10, color:0xb0a23a },
   { name:'Straßenblitz',   cost:8000,  speed:15, color:0x3a8ab0 },
@@ -487,19 +500,36 @@ function drawBoard() {
   if (!boardCtx || !market) return;
   const g = boardCtx;
   g.fillStyle = '#05070c'; g.fillRect(0, 0, 512, 256);
-  g.fillStyle = '#ffc94d'; g.font = 'bold 30px monospace';
-  g.fillText('CRYPTO EXCHANGE', 20, 44);
+  g.fillStyle = '#ffc94d'; g.font = 'bold 26px monospace';
+  g.fillText('CRYPTO EXCHANGE · 10 MARKTE', 16, 34);
+  const colX = [16, 264];
   COINS.forEach((c, i) => {
     const m = market[c.sym];
-    const y = 96 + i*42;
-    g.fillStyle = c.color; g.font = 'bold 26px monospace';
-    g.fillText(c.sym, 20, y);
-    g.fillStyle = '#d7dce6';
-    g.fillText(fmtPrice(m.price), 150, y);
+    const col = Math.floor(i / 5), row = i % 5;
+    const x = colX[col], y = 66 + row * 40;
+    g.fillStyle = c.color; g.font = 'bold 20px monospace';
+    g.fillText(c.sym, x, y);
+    g.fillStyle = '#d7dce6'; g.font = '18px monospace';
+    g.fillText(fmtPrice(m.price), x + 74, y);
     const h = m.hist;
     const chg = h.length > 60 ? (m.price / h[h.length-61] - 1) * 100 : 0;
-    g.fillStyle = chg >= 0 ? '#2fd573' : '#ff5d5d';
-    g.fillText((chg>=0?'▲ +':'▼ ') + chg.toFixed(1) + '%', 320, y);
+    g.fillStyle = chg >= 0 ? '#2fd573' : '#ff5d5d'; g.font = 'bold 17px monospace';
+    g.fillText((chg>=0?'▲+':'▼') + chg.toFixed(1) + '%', x, y + 20);
+    // Mini-Sparkline
+    const hh = h.slice(-40);
+    if (hh.length > 1) {
+      let mn = Math.min(...hh), mx = Math.max(...hh);
+      if (mx - mn < mx * 0.001) mx = mn * 1.001 + 1e-9;
+      g.strokeStyle = chg >= 0 ? '#2fd57399' : '#ff5d5d99';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      hh.forEach((v, j) => {
+        const sx = x + 96 + (j / (hh.length - 1)) * 70;
+        const sy = y + 18 - ((v - mn) / (mx - mn)) * 16;
+        j === 0 ? g.moveTo(sx, sy) : g.lineTo(sx, sy);
+      });
+      g.stroke();
+    }
   });
   boardTex.needsUpdate = true;
 }
@@ -590,6 +620,9 @@ function rebuildAllMeshes() {
     b.mesh = b.type === 'rack' ? buildRackMesh(slot) : buildContainerMesh(slot);
     b.mesh.userData.dynamic = true;
   });
+  spawnHouseMeshes(false);
+  spawnWorkers();
+  if (state.penthouse) spawnPenthouseMesh();
 }
 
 /* ---------------- Spieler & Steuerung ---------------- */
@@ -744,7 +777,9 @@ const interactables = [
   { pos: shopPos('boerse'),       r: 5,   label: 'Börse betreten',            tab:'trade',  from:'boerse' },
   { pos: shopPos('bauamt'),       r: 5,   label: 'Bauamt betreten',           tab:'estate', from:'bauamt' },
   { pos: shopPos('autohaus'),     r: 5,   label: 'Autohaus betreten',         tab:'garage', from:'autohaus' },
+  { pos: shopPos('bank'),         r: 5,   label: 'Bank betreten',             tab:'bank',   from:'bank' },
 ];
+function penthouseLiftPos() { return new THREE.Vector3(PENTHOUSE_POS.x, 0, PENTHOUSE_POS.z + 12); }
 function nearestInteractable() {
   let best = null, bd = 1e9;
   for (const it of interactables) {
@@ -759,12 +794,17 @@ function tryInteract() {
   if (driving >= 0) { exitCar(); return; }
   const car = nearestCar();
   if (car >= 0) { enterCar(car); return; }
+  // Penthouse-Lift
+  if (state.penthouse) {
+    const lp = penthouseLiftPos();
+    if (Math.hypot(player.x - lp.x, player.z - lp.z) < 4) { tryPenthouseLift(); return; }
+  }
   const it = nearestInteractable();
   if (it) openTerminal(it.tab, it.from);
 }
 function tryShopKey() {
   if (terminalOpen) { closeTerminal(); return; }
-  for (const key of ['techmart', 'bauamt', 'autohaus']) {
+  for (const key of ['techmart', 'bauamt', 'autohaus', 'bank']) {
     const p = shopPos(key);
     if (Math.hypot(player.x - p.x, player.z - p.z) < 7) {
       openTerminal(SHOP[key].tab, key);
@@ -896,10 +936,20 @@ const NEWS_OFF = [
   [1, 'Großer Fonds kauft {C} — Analysten euphorisch.'],
   [1, 'Celeb-Tweet befeuert {C} — Kurs explodiert.'],
   [1, 'Netzwerk-Upgrade von {C} erfolgreicher als erwartet.'],
+  [1, '{C}-ETF genehmigt! Wall Street jubelt.'],
+  [1, 'Stromkonzern der Stadt akzeptiert jetzt {C} als Zahlungsmittel.'],
+  [1, 'Hedgefonds-Chef: "{C} ist das Asset des Jahrzehnts."'],
+  [1, 'Neue Mining-Rig-Generation macht {C} populärer denn je.'],
+  [1, 'Städtische Kreditbank vergibt Kredite gegen {C}-Sicherheit.'],
   [-1, 'Hackerangriff auf Börse — {C} stürzt ab!', 'hack'],
   [-1, 'Regulierungsbehörde prüft {C} — Unsicherheit wächst.'],
   [-1, 'Whale wirft massive {C}-Menge auf den Markt.'],
   [-1, 'FUD-Welle: {C} unter Druck.'],
+  [-1, 'Chef-Entwickler von {C} tritt überraschend zurück.'],
+  [-1, 'Börsenaufsicht verhängt Strafe gegen {C}-Foundation.'],
+  [-1, 'Gerücht: 51 %-Angriff auf {C}-Netzwerk?'],
+  [-1, 'Krypto-YouTube-Kanal verkauft heimlich seine {C}-Position — Community empört.'],
+  [-1, 'Strompreise steigen — Miner werfen {C}-Maschinen auf den Markt.'],
 ];
 let newsLog = [];
 function setNews(txt) {
@@ -937,6 +987,19 @@ function localMarketTick() {   // Offline-Modus
     let drift = c.drift;
     if (m.trendLeft > 0) { drift += m.trend; m.trendLeft--; }
     m.price *= Math.exp(drift + c.vol * randn());
+    // Seltene Extremereignisse: Pump & Dump (Memecoins öfter!)
+    const pPump = c.cat === 'Meme' ? 0.0022 : c.cat === 'Growth' ? 0.0012 : 0.0006;
+    if (Math.random() < pPump) {
+      const up = Math.random() < 0.5;
+      const mag = (0.06 + Math.random() * 0.14) * (up ? 1 : -1);   // ±6…20 % schlagartig
+      m.price *= Math.exp(mag);
+      m.trend = mag / 40; m.trendLeft = 40;   // Nachzieh-Effekt
+      if (up) setNews('🚀 PLÖTZLICHER PUMP: ' + c.sym + ' schießt um ' + Math.round(mag*100) + '% nach oben!');
+      else setNews('🔻 CRASH: ' + c.sym + ' stürzt um ' + Math.round(-mag*100) + '% ab!');
+    }
+    // Mean-Reversion: Kurse driften langsam zur Basis zurück (keine Endlos-Nullen)
+    if (m.price > c.base * 4) m.price *= 1 - 0.0008;
+    if (m.price < c.base * 0.25) m.price *= 1 + 0.0008;
     if (m.price < c.base * 0.02) m.price = c.base * 0.02;
     m.hist.push(m.price);
     if (m.hist.length > 240) m.hist.shift();
@@ -976,7 +1039,8 @@ async function pollMarket() {   // Online-Modus: Kurse vom Server
 
 function totalHash() {
   return state.rigs.reduce((a, r) => a + r.hash, 0) +
-         state.buildings.reduce((a, b) => a + BUILDINGS[b.type].hash, 0);
+         state.buildings.reduce((a, b) => a + BUILDINGS[b.type].hash, 0) +
+         (state.employees || 0) * EMPLOYEE.hash;
 }
 function totalPower() {
   return state.rigs.reduce((a, r) => a + r.power, 0) +
@@ -985,9 +1049,13 @@ function totalPower() {
 function miningTick() {
   const hash = totalHash();
   const mined = COINS.find(c => c.sym === state.minedCoin);
-  const income = hash * INCOME_PER_MH * mined.mineMult;
+  const pentBonus = state.penthouse ? 1.05 : 1;   // Penthouse: +5 % Statusbonus
+  const income = hash * INCOME_PER_MH * mined.mineMult * pentBonus;
   const power = totalPower() * POWER_COST_PER_W * GRID_FACTOR[state.gridLevel];
-  state.money += income - power;
+  const wages = (state.employees || 0) * EMPLOYEE.wage;
+  const rent = houseRent();
+  state.money += income - power - wages + rent;
+  bankTick();
   if (income > 0) {
     const h = holdings(state.minedCoin);
     const units = income / market[state.minedCoin].price;
@@ -995,7 +1063,7 @@ function miningTick() {
     miningAcc.units += units;
     miningAcc.usd += income;
   }
-  return { income, power };
+  return { income: income + rent, power: power + wages };
 }
 const miningAcc = { units:0, usd:0, next:60 };   // Mining-Erträge als Wallet-Buchung
 setInterval(() => {
@@ -1043,8 +1111,9 @@ function buyBuilding(type) {
   entry.mesh = type === 'rack' ? buildRackMesh(slot) : buildContainerMesh(slot);
   entry.mesh.userData.dynamic = true;
   state.buildings.push(entry);
+  startConstruction(entry.mesh, type === 'rack' ? 3 : 5);   // Live-Bau!
   tutCheck();
-  toast('🏗️ ' + def.name + ' errichtet!', 'green');
+  toast('🏗️ ' + def.name + ' wird gebaut — schau in den Hof, es wächst live!', 'green');
 }
 function buyGrid() {
   if (state.gridLevel >= GRID_UPGRADES.length) return;
@@ -1119,6 +1188,8 @@ function renderTab() {
   else if (activeTab === 'wallet') renderWallet(body);
   else if (activeTab === 'garage') renderGarage(body);
   else if (activeTab === 'mp') renderMP(body);
+  else if (activeTab === 'bank') renderBank(body);
+  else if (activeTab === 'console') renderConsole(body);
   else if (activeTab === 'lb') renderLeaderboard(body);
   else renderHelp(body);
 }
@@ -1139,7 +1210,8 @@ function renderTrade(body) {
     const chg = m.hist.length > 60 ? (m.price / m.hist[m.hist.length-61] - 1) * 100 : 0;
     const cls = chg >= 0 ? 'green' : 'red';
     rows += '<tr data-sym="'+c.sym+'" style="cursor:pointer" class="'+(c.sym===selectedCoin?'sel':'')+'">'
-      + '<td><span class="sym" style="color:'+c.color+'">'+c.sym+'</span><br><span class="name">'+c.name+'</span></td>'
+      + '<td><span class="sym" style="color:'+c.color+'">'+c.sym+'</span>'
+      + '<span class="tag" style="font-size:9px;padding:1px 6px;margin-left:6px">'+c.cat+'</span><br><span class="name">'+c.name+'</span></td>'
       + '<td>'+fmtPrice(m.price)+'</td>'
       + '<td class="'+cls+'">'+(chg>=0?'+':'')+chg.toFixed(1)+'%</td>'
       + '<td>'+h.hold.toFixed(4)+'<br><span class="name">'+fmtMoney(h.hold*m.price)+'</span></td>'
@@ -1363,9 +1435,47 @@ function renderEstate(body) {
           + '<button class="btn primary" id="btnGrid" style="margin-top:8px">Ausbauen</button></div>'
         : '<span class="tag on">MAX</span>')
     + '</div></div>';
+  html += (state.penthouse
+    ? '<div class="card"><h3>🏙️ Penthouse</h3><div class="sub" style="margin:0"><span class="tag on">IM BESITZ</span> '
+      + 'Dachterrasse mit Pool & Heliport am Turm (Lift per E). <b class="green">+5 % Mining-Einkommen</b> als Statusbonus.</div></div>'
+    : '<div class="card" style="border-color:var(--gold)"><div class="rigRow"><div><h3>🏙️ Penthouse — Statussymbol</h3>'
+      + '<div class="sub">Turm mit Dachterrasse, Pool & Heliport. Lift per E. Dauer-Bonus: <b class="green">+5 % Mining-Einkommen</b> für immer. Wächst live in der Skyline!</div></div>'
+      + '<div style="text-align:right"><div class="gold" style="font-size:22px;font-weight:700">$250.000</div>'
+      + '<button class="btn primary" id="btnPent" style="margin-top:8px">Kaufen</button></div></div></div>');
+
+  /* --- Mitarbeiter --- */
+  const nEmp = state.employees || 0;
+  html += '<div class="card"><div class="rigRow"><div><h3>🧑‍🔧 Mitarbeiter</h3>'
+    + '<div class="sub">Techniker warten deine Rigs: <b>+15 MH/s pro Kopf</b>, kosten aber Lohn ('
+    + fmtMoney(EMPLOYEE.wage) + '/s pro Mann). Max. ' + EMPLOYEE.max + '.</div>'
+    + '<div class="kv"><span>📦 <b>' + nEmp + ' / ' + EMPLOYEE.max + ' eingestellt</b></span>'
+    + '<span>⚙️ <b>' + (nEmp * EMPLOYEE.hash) + ' MH/s</b></span>'
+    + '<span>💸 <b>' + fmtMoney(nEmp * EMPLOYEE.wage) + '/s Lohn</b></span></div></div>'
+    + '<div style="text-align:right"><div class="gold" style="font-size:20px;font-weight:700">' + fmtMoney(EMPLOYEE.hireCost) + '</div>'
+    + '<div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end">'
+    + '<button class="btn primary" id="btnHire">Einstellen</button>'
+    + '<button class="mini-btn sell" id="btnFire" style="padding:10px 14px">Entlassen</button></div></div></div></div>';
+
+  /* --- Immobilien --- */
+  const nFree = HOUSE_SLOTS.length - (state.houses || []).length;
+  html += '<div class="card"><h3>🏠 Immobilien — Mieteinnahmen</h3>'
+    + '<div class="sub">Häuser entstehen <b>live an Bauplätzen in der Stadt</b> und zahlen dauerhaft Miete. '
+    + 'Noch <b>' + nFree + ' Bauplätze frei</b>.</div></div>';
+  for (const t of HOUSE_TYPES) {
+    const owned = (state.houses || []).filter(h => h.type === t.type).length;
+    html += '<div class="card"><div class="rigRow"><div><h3>' + (t.type === 'haus' ? '🏡' : t.type === 'block' ? '🏢' : '🏰') + ' ' + t.name + '</h3>'
+      + '<div class="sub">' + t.sub + '</div>'
+      + '<div class="kv"><span>📈 <b>' + fmtMoney(t.rent) + '/s Miete</b></span><span>📦 <b>' + owned + 'x im Besitz</b></span></div></div>'
+      + '<div style="text-align:right"><div class="gold" style="font-size:20px;font-weight:700">' + fmtMoney(t.cost) + '</div>'
+      + '<button class="btn primary" data-house="' + t.type + '" style="margin-top:8px">Bauen</button></div></div></div>';
+  }
   body.innerHTML = html;
   body.querySelectorAll('[data-bld]').forEach(b => b.onclick = () => { buyBuilding(b.dataset.bld); renderTab(); });
   const bg = $('btnGrid'); if (bg) bg.onclick = () => { buyGrid(); renderTab(); };
+  const bp = $('btnPent'); if (bp) bp.onclick = () => { buyPenthouse(); renderTab(); };
+  const bh = $('btnHire'); if (bh) bh.onclick = () => { hireEmployee(); renderTab(); };
+  const bf = $('btnFire'); if (bf) bf.onclick = () => { fireEmployee(); renderTab(); };
+  body.querySelectorAll('[data-house]').forEach(b => b.onclick = () => { buyHouse(b.dataset.house); renderTab(); });
 }
 
 /* --- Anlagen --- */
@@ -1501,6 +1611,8 @@ function serialize() {
     wallet: state.wallet, hw: !!state.hw,
     garage: state.garage || [], weapon: !!state.weapon,
     settings: state.settings || { news:true, tut:true },
+    bank: state.bank || 0, penthouse: !!state.penthouse, admin: !!state.admin,
+    employees: state.employees || 0, houses: state.houses || [],
     tutorial: state.tutorial || { step:0, claimed:false },
     rigs: state.rigs.map(r => ({ id:r.id, name:r.name, starter:r.starter, parts:r.parts, hash:r.hash, power:r.power })),
     buildings: state.buildings.map(b => ({ type:b.type })),
@@ -1518,6 +1630,11 @@ function applyServerState(s) {
   state.garage = s.garage || [];
   state.weapon = !!s.weapon;
   state.settings = s.settings || { news:true, tut:true };
+  state.bank = s.bank || 0;
+  state.penthouse = !!s.penthouse;
+  state.admin = !!s.admin;
+  state.employees = s.employees || 0;
+  state.houses = s.houses || [];
   state.tutorial = s.tutorial || state.tutorial;
   ensureWallet();
   ensureTut();
@@ -1547,6 +1664,11 @@ function loadLocal() {
     state.garage = d.garage || [];
     state.weapon = !!d.weapon;
     state.settings = d.settings || { news:true, tut:true };
+    state.bank = d.bank || 0;
+    state.penthouse = !!d.penthouse;
+    state.admin = !!d.admin;
+    state.employees = d.employees || 0;
+    state.houses = d.houses || [];
     state.tutorial = d.tutorial || { step:0, claimed:false };
     ensureWallet();
     ensureTut();
@@ -1662,7 +1784,7 @@ function spawnGarageMeshes() {
   carMeshes.length = 0;
   state.garage.forEach((entry, i) => {
     const mesh = buildCarMesh(CARS[entry.type]);
-    mesh.position.set(48 + (i % 4) * 6, 0, 26);
+    mesh.position.set(SHOP.autohaus.x - 12 + (i % 4) * 6, 0, SHOP.autohaus.z + 2);
     mesh.rotation.y = Math.PI/2;
     worldGroup.add(mesh);
     carMeshes.push(mesh);
@@ -1768,6 +1890,19 @@ function drawMap(cv) {
   g.fillRect(px(0) - 12*S, pz(0) - 8*S, 24*S, 16*S);
   g.fillStyle = '#0c101c'; g.font = 'bold ' + Math.max(9, 9*S) + 'px Arial';
   g.fillText('BASIS', px(0), pz(0));
+  // Immobilien
+  for (const h of (state.houses || [])) {
+    const slot = HOUSE_SLOTS[h.slot];
+    if (!slot) continue;
+    g.fillStyle = '#e8a04d';
+    g.beginPath(); g.arc(px(slot.x), pz(slot.z), 3.5*S, 0, 7); g.fill();
+  }
+  // Penthouse
+  if (state.penthouse) {
+    g.fillStyle = '#ffc94d';
+    g.fillRect(px(PENTHOUSE_POS.x) - 4*S, pz(PENTHOUSE_POS.z + 5) - 4*S, 8*S, 8*S);
+    g.fillStyle = '#0c101c'; g.fillText('PENT', px(PENTHOUSE_POS.x), pz(PENTHOUSE_POS.z + 5) + 12*S);
+  }
   // Multiplayer-Spieler
   if (MP.active) {
     g.fillStyle = '#c77dff';
@@ -1978,6 +2113,409 @@ $('setTut').onchange = () => { state.settings.tut = $('setTut').checked; applySe
 
 /* ---------------- Hardware: Paintball-Waffe im TechMart ---------------- */
 
+/* ============================================================
+   v8: Bank · Penthouse · Admin-Konsole · 10-Coin-Markt
+   ============================================================ */
+
+/* ---------------- Bank (Konto & Zinsen) ---------------- */
+
+const BANK_RATE = 0.0000417;   // ≈ 2 % Zinsen pro Spieltag (480 s)
+function bankTick() {
+  if (state.bank > 0) state.bank *= 1 + BANK_RATE;
+}
+function renderBank(body) {
+  if (termFrom !== 'bank') { lockedNotice(body, 'Bank', 'Konto & Zinsen'); return; }
+  body.innerHTML =
+    '<div class="card"><h3>🏦 Dein Konto</h3>'
+    + '<div class="sub">Geld auf der Bank ist sicher und verzinst sich mit <b>2 % pro Spieltag</b> (automatisch). '
+    + 'Bar auf der Hand kannst du sofort ausgeben — auf der Bank sammelt es Zinsen.</div>'
+    + '<div class="rigRow" style="margin-top:10px">'
+    +   '<div><div class="kv"><span>💰 Bargeld</span><b class="gold">' + fmtMoney(state.money) + '</b></div>'
+    +   '<div class="kv"><span>🏦 Kontostand</span><b class="green">' + fmtMoney(state.bank) + '</b></div></div>'
+    +   '<div style="text-align:right"><div class="sub">Zinsen aktuell</div><b class="green">+' + fmtMoney(state.bank * BANK_RATE) + '/s</b></div>'
+    + '</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
+    +   '<input class="amt" id="bankAmt" type="number" min="0" placeholder="$ Betrag" style="width:150px">'
+    +   '<button class="mini-btn buy" data-bank="in">Einzahlen</button>'
+    +   '<button class="mini-btn sell" data-bank="out">Auszahlen</button>'
+    +   '<button class="mini-btn" data-bank="allin">Alles einzahlen</button>'
+    +   '<button class="mini-btn" data-bank="allout">Alles abheben</button>'
+    + '</div></div>'
+    + '<div class="card"><h3>💡 Tipp</h3><div class="sub">Nach einem großen Trade lohnt es sich, den Gewinn einzuzahlen — '
+    + 'besonders über Nacht (Spiel laufen lassen). Bei Hackerangriffen bleibt dein Bankkonto unangetastet!</div></div>';
+  body.querySelectorAll('[data-bank]').forEach(b => b.onclick = () => {
+    const act = b.dataset.bank;
+    if (act === 'in' || act === 'out') {
+      const v = Math.floor(parseFloat($('bankAmt').value) || 0);
+      if (v <= 0) { toast('❌ Betrag eingeben!'); return; }
+      if (act === 'in') {
+        const val = Math.min(v, state.money);
+        state.money -= val; state.bank += val;
+        toast('🏦 ' + fmtMoney(val) + ' eingezahlt.', 'green');
+      } else {
+        const val = Math.min(v, state.bank);
+        state.bank -= val; state.money += val;
+        toast('🏦 ' + fmtMoney(val) + ' abgehoben.');
+      }
+    } else if (act === 'allin') {
+      if (state.money < 0.01) { toast('❌ Kein Bargeld!'); return; }
+      state.bank += state.money; state.money = 0;
+      toast('🏦 Alles eingezahlt!', 'green');
+    } else {
+      if (state.bank < 0.01) { toast('❌ Konto leer!'); return; }
+      state.money += state.bank; state.bank = 0;
+      toast('🏦 Alles abgehoben!');
+    }
+    saveLocal();
+    renderTab();
+  });
+}
+
+/* ---------------- Penthouse (im Bauamt kaufen) ---------------- */
+
+let penthouseMesh = null;
+function spawnPenthouseMesh(animate) {
+  if (penthouseMesh) { worldGroup.remove(penthouseMesh); }
+  clearCollidersNear(PENTHOUSE_POS.x, PENTHOUSE_POS.z + 5, 14);
+  penthouseMesh = new THREE.Group();
+  const tower = box(12, 38, 12, mat(0x1a2030));
+  tower.position.y = 19;
+  const winM = new THREE.MeshBasicMaterial({ color:0x4da3ff, transparent:true, opacity:0.85 });
+  for (let f = 1; f <= 9; f++) {
+    for (const side of [-1, 1]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), winM);
+      win.position.set(0, f * 3.8, side * 6.05);
+      if (side < 0) win.rotation.y = Math.PI;
+      penthouseMesh.add(win);
+    }
+  }
+  const roof = box(13, 0.6, 13, mat(0x2a3040)); roof.position.y = 38.3;
+  const pool = box(5, 0.5, 3.4, mat(0x2fa8d8)); pool.position.set(-3, 38.8, 3);
+  const rail = box(13, 0.5, 0.3, mat(0xffc94d)); rail.position.set(0, 39.2, -6.4);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 2),
+    new THREE.MeshBasicMaterial({ map: signTexture('PENTHOUSE', '★ nur für Promis ★', '#ffc94d') }));
+  sign.position.set(0, 34, 6.08);
+  const helipad = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), mat(0x30384a));
+  helipad.rotation.x = -Math.PI/2; helipad.position.set(3.4, 38.65, -3);
+  penthouseMesh.add(tower, roof, pool, rail, sign, helipad);
+  penthouseMesh.position.set(PENTHOUSE_POS.x, 0, PENTHOUSE_POS.z + 5);
+  worldGroup.add(penthouseMesh);
+  addCollider(PENTHOUSE_POS.x, PENTHOUSE_POS.z + 5, 12, 12);
+  if (animate) startConstruction(penthouseMesh, 6);
+}
+function buyPenthouse() {
+  if (state.penthouse) return;
+  const cost = 250000;
+  if (state.money < cost) { toast('❌ Penthouse kostet $250.000!'); return; }
+  state.money -= cost;
+  state.penthouse = true;
+  spawnPenthouseMesh(true);
+  toast('🏙️ PENTHOUSE IM BAU! Der Turm wächst live — danach Dachterrasse per Lift (E). +5 % Mining-Einkommen!', 'gold');
+}
+function tryPenthouseLift() {
+  if (player.y > 5) {           // oben → runter
+    player.x = PENTHOUSE_POS.x; player.z = PENTHOUSE_POS.z + 12;
+    player.y = 1.65; player.vy = 0; player.onGround = true;
+    toast('⬇️ Auf der Straße angekommen.');
+  } else {                       // unten → rauf
+    player.x = PENTHOUSE_POS.x + 2; player.z = PENTHOUSE_POS.z + 8;
+    player.y = 38.6; player.vy = 0; player.onGround = true;
+    toast('⬆️ Dachterrasse! Tolle Aussicht über die Stadt. E = runter');
+  }
+}
+
+/* ---------------- Admin-Konsole (💻 Tab) ---------------- */
+
+const conLog = [];
+function conPrint(txt, cls) { conLog.unshift({ txt, cls: cls || '' }); if (conLog.length > 60) conLog.length = 60; }
+function toggleAdmin() {
+  state.admin = !state.admin;
+  conPrint(state.admin ? '🔓 ADMIN-MODUS AN — Cheat-Befehle freigeschaltet.' : '🔒 Admin-Modus aus.', state.admin ? 'green' : 'dim');
+  return state.admin;
+}
+function runCommand(raw) {
+  const parts = raw.trim().split(/\s+/);
+  const cmd = (parts[0] || '').toLowerCase();
+  const arg = parts.slice(1);
+  const needAdmin = ['geld', 'coin', 'kurs', 'tp', 'auto', 'penthouse', 'tag', 'nacht', 'haus', 'mitarbeiter'];
+  if (cmd === '/hilfe') {
+    conPrint('📖 Befehle: /admin · /geld X · /coin SYM X · /kurs SYM X · /tp X Z · /tag · /nacht · /auto 1-3 · /penthouse · /haus haus|block|villa · /mitarbeiter X · /clear', 'dim');
+    return;
+  }
+  if (cmd === '/clear') { conLog.length = 0; return; }
+  if (cmd === '/admin') { toggleAdmin(); return; }
+  if (needAdmin.includes(cmd.slice(1)) && !state.admin) {
+    conPrint('⛔ Zuerst /admin eingeben, um den Admin-Modus zu aktivieren.', 'red');
+    return;
+  }
+  switch (cmd) {
+    case '/geld': {
+      const v = parseFloat(arg[0]) || 0;
+      state.money += v;
+      conPrint('💰 ' + (v >= 0 ? '+' : '') + fmtMoney(v) + ' Bargeld.', 'green');
+      break;
+    }
+    case '/coin': {
+      const sym = (arg[0] || '').toUpperCase();
+      const n = parseFloat(arg[1]) || 0;
+      if (!COINS.find(c => c.sym === sym)) { conPrint('⛔ Unbekannter Coin (z. B. /coin DOGZ 100)', 'red'); break; }
+      holdings(sym).hold += n;
+      conPrint('🪙 +' + n + ' ' + sym + ' ins Depot.', 'green');
+      break;
+    }
+    case '/kurs': {
+      const sym = (arg[0] || '').toUpperCase();
+      const p = parseFloat(arg[1]);
+      if (!market[sym] || !(p > 0)) { conPrint('⛔ Nutzung: /kurs BTQ 65000', 'red'); break; }
+      market[sym].price = p;
+      market[sym].hist.push(p);
+      conPrint('📈 Kurs von ' + sym + ' auf ' + fmtPrice(p) + ' gesetzt.', 'green');
+      drawBoard();
+      break;
+    }
+    case '/tp': {
+      const x = parseFloat(arg[0]), z = parseFloat(arg[1]);
+      if (isNaN(x) || isNaN(z)) { conPrint('⛔ Nutzung: /tp 90 -98', 'red'); break; }
+      player.x = Math.max(-340, Math.min(340, x));
+      player.z = Math.max(-340, Math.min(340, z));
+      player.y = 1.65; player.vy = 0; player.onGround = true;
+      conPrint('🌀 Teleport zu ' + player.x + ' / ' + player.z, 'green');
+      break;
+    }
+    case '/tag': case '/nacht': {
+      if (typeof setDayTime === 'function') setDayTime(cmd === '/tag' ? 0.35 : 0.85);
+      conPrint(cmd === '/tag' ? '☀️ Es ist Tag.' : '🌙 Es ist Nacht.', 'green');
+      break;
+    }
+    case '/auto': {
+      const i = (parseInt(arg[0]) || 1) - 1;
+      if (!CARS[i]) { conPrint('⛔ Nutzung: /auto 1-3', 'red'); break; }
+      state.garage.push({ type: i });
+      spawnGarageMeshes();
+      conPrint('🚗 ' + CARS[i].name + ' in die Garage gestellt (beim Autohaus).', 'green');
+      break;
+    }
+    case '/penthouse': {
+      if (state.penthouse) { conPrint('ℹ️ Du besitzt schon ein Penthouse.', 'dim'); break; }
+      state.penthouse = true;
+      spawnPenthouseMesh(true);
+      conPrint('🏙️ Penthouse im Bau (gratis, Admin). Lift am Turm per E.', 'green');
+      break;
+    }
+    case '/haus': {
+      const type = (arg[0] || 'haus');
+      if (!HOUSE_TYPES.find(t => t.type === type)) { conPrint('⛔ Nutzung: /haus haus|block|villa', 'red'); break; }
+      buyHouse(type, true);
+      conPrint('🏠 Baubefehl ausgeführt (gratis, Admin).', 'green');
+      break;
+    }
+    case '/mitarbeiter': {
+      const n = parseInt(arg[0]) || 1;
+      state.employees = Math.min(EMPLOYEE.max, (state.employees || 0) + n);
+      spawnWorkers();
+      conPrint('🧑‍🔧 ' + n + ' Mitarbeiter eingestellt (gratis, Admin).', 'green');
+      break;
+    }
+    default:
+      conPrint('❓ Unbekannter Befehl. /hilfe zeigt alle.', 'dim');
+  }
+}
+function renderConsole(body) {
+  body.innerHTML =
+    '<div class="card"><h3>💻 Admin-Konsole</h3>'
+    + '<div class="sub">Befehle mit <b>/</b> — Start: <b>/admin</b> zum Freischalten, <b>/hilfe</b> für alle Befehle. '
+    + 'Cheats wie /geld oder /auto brauchen den Admin-Modus.</div>'
+    + '<div style="display:flex;gap:8px;margin-top:10px">'
+    + '<input class="amt" id="conIn" placeholder="/admin" style="flex:1" autocomplete="off">'
+    + '<button class="mini-btn buy" id="conSend">Senden</button></div>'
+    + '<div id="conOut" style="margin-top:10px;max-height:300px;overflow-y:auto;font-size:12px"></div></div>';
+  const out = $('conOut');
+  const paint = () => {
+    out.innerHTML = conLog.map(l => '<div class="wrow" style="padding:3px 2px"><span class="' + l.cls + '">' + l.txt + '</span></div>').join('') || '<div class="hint">Noch keine Befehle — probier /hilfe!</div>';
+  };
+  paint();
+  const send = () => {
+    const v = $('conIn').value.trim();
+    if (!v) return;
+    conPrint('> ' + v, 'gold');
+    runCommand(v);
+    $('conIn').value = '';
+    paint();
+    saveLocal();
+  };
+  $('conSend').onclick = send;
+  $('conIn').onkeydown = e => { if (e.key === 'Enter') send(); };
+}
+
+/* ============================================================
+   v8b: Live-Bau · Mitarbeiter · Immobilien (Häuser & Wohnblöcke)
+   ============================================================ */
+
+/* ---------------- Live-Bauanimation ---------------- */
+
+const constructions = [];   // { mesh, t, dur }
+function startConstruction(mesh, dur) {
+  mesh.scale.y = 0.03;
+  constructions.push({ mesh, t: 0, dur });
+}
+function updateConstructions(dt) {
+  for (let i = constructions.length - 1; i >= 0; i--) {
+    const c = constructions[i];
+    c.t += dt;
+    const p = Math.min(1, c.t / c.dur);
+    // sanft hochwachsen, mit kleinem Über-/Zurückfedern am Ende
+    const ease = p < 0.9 ? p / 0.9 : 1 + Math.sin((p - 0.9) / 0.1 * Math.PI) * 0.03;
+    c.mesh.scale.y = 0.03 + (1 - 0.03) * ease;
+    if (p >= 1) { c.mesh.scale.y = 1; constructions.splice(i, 1); }
+  }
+}
+function clearCollidersNear(x, z, r) {
+  for (let i = colliders.length - 1; i >= 0; i--) {
+    const c = colliders[i];
+    if (Math.abs((c.x0 + c.x1) / 2 - x) < r && Math.abs((c.z0 + c.z1) / 2 - z) < r) colliders.splice(i, 1);
+  }
+}
+
+/* ---------------- Mitarbeiter ---------------- */
+
+const EMPLOYEE = { hireCost: 8000, wage: 0.15, hash: 15, max: 12 };
+let workerMeshes = [];      // kleine Bauarbeiter-/Techniker-Figuren
+function buildWorkerMesh(color) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 8),
+    new THREE.MeshLambertMaterial({ color: color || 0xffc94d }));
+  body.position.y = 0.75;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat(0xe8c8a8));
+  head.position.y = 1.4;
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI*2, 0, Math.PI/2),
+    new THREE.MeshLambertMaterial({ color: 0xff7d1a }));
+  helmet.position.y = 1.45;
+  g.add(body, head, helmet);
+  return g;
+}
+function spawnWorkers() {
+  for (const w of workerMeshes) worldGroup.remove(w);
+  workerMeshes = [];
+  for (let i = 0; i < (state.employees || 0); i++) {
+    const m = buildWorkerMesh(i % 3 === 0 ? 0x4da3ff : 0xffc94d);
+    m.position.set(-14 + Math.random() * 30, 0, -14 + Math.random() * 22);
+    m.userData = { vx: 0, vz: 0, timer: 0 };
+    worldGroup.add(m);
+    workerMeshes.push(m);
+  }
+}
+function updateWorkers(dt) {
+  if (!workerMeshes.length) return;
+  for (const w of workerMeshes) {
+    w.userData.timer -= dt;
+    if (w.userData.timer <= 0) {
+      // Neues Ziel irgendwo auf dem Hof / zwischen den Racks
+      w.userData.tx = -16 + Math.random() * 34;
+      w.userData.tz = -16 + Math.random() * 24;
+      w.userData.timer = 4 + Math.random() * 6;
+      const dx = w.userData.tx - w.position.x, dz = w.userData.tz - w.position.z;
+      const len = Math.hypot(dx, dz) || 1;
+      w.userData.vx = dx / len * 1.4;
+      w.userData.vz = dz / len * 1.4;
+      w.rotation.y = Math.atan2(w.userData.vx, w.userData.vz);
+    }
+    w.position.x += w.userData.vx * dt;
+    w.position.z += w.userData.vz * dt;
+    w.position.y = Math.abs(Math.sin(w.userData.timer * 6)) * 0.04;   // leichtes Wippen
+  }
+}
+function hireEmployee() {
+  if ((state.employees || 0) >= EMPLOYEE.max) { toast('❌ Maximal ' + EMPLOYEE.max + ' Mitarbeiter!'); return; }
+  if (state.money < EMPLOYEE.hireCost) { toast('❌ Einstellung kostet ' + fmtMoney(EMPLOYEE.hireCost) + '!'); return; }
+  state.money -= EMPLOYEE.hireCost;
+  state.employees = (state.employees || 0) + 1;
+  spawnWorkers();
+  toast('🧑‍🔧 Mitarbeiter eingestellt! +15 MH/s, Lohn ' + fmtMoney(EMPLOYEE.wage) + '/s', 'green');
+}
+function fireEmployee() {
+  if (!(state.employees > 0)) { toast('❌ Keine Mitarbeiter!'); return; }
+  state.employees--;
+  spawnWorkers();
+  toast('👋 Mitarbeiter entlassen (Lohn gespart).');
+}
+
+/* ---------------- Immobilien (Mieteinnahmen) ---------------- */
+
+const HOUSE_TYPES = [
+  { type:'haus',  name:'Einfamilienhaus', cost:50000,  rent:0.8,  w:9,  d:7, color:0xc98a5a, sub:'Gemütlich — +$0,80/s Miete' },
+  { type:'block', name:'Wohnblock',       cost:200000, rent:4.0,  w:12, d:9, color:0x8a94a8, sub:'8 Wohnungen — +$4,00/s Miete' },
+  { type:'villa', name:'Luxus-Villa',     cost:600000, rent:14.0, w:14, d:11, color:0xe8e2d0, sub:'Promi-Adresse — +$14,00/s Miete' },
+];
+const HOUSE_SLOTS = [
+  { x:-90, z:82 }, { x:-30, z:-98 }, { x:30, z:-38 }, { x:150, z:22 },
+  { x:-150, z:-38 }, { x:90, z:82 }, { x:30, z:142 }, { x:-90, z:142 },
+];
+const houseMeshes = [];
+function buildHouseMesh(t) {
+  const g = new THREE.Group();
+  if (t.type === 'villa') {
+    const body = box(t.w, 5, t.d, mat(t.color)); body.position.y = 2.5;
+    const wing = box(t.w * 0.5, 3.4, t.d * 0.6, mat(0xdcd4be)); wing.position.set(-t.w*0.3, 1.7, t.d*0.2);
+    const roof = box(t.w + 1, 0.5, t.d + 1, mat(0x7a4a2a)); roof.position.y = 5.25;
+    const pool = box(5, 0.4, 3, mat(0x2fa8d8)); pool.position.set(t.w*0.2, 0.25, t.d*0.8);
+    g.add(body, wing, roof, pool);
+  } else if (t.type === 'block') {
+    const body = box(t.w, 14, t.d, mat(t.color)); body.position.y = 7;
+    const roof = box(t.w + 0.6, 0.5, t.d + 0.6, mat(0x4a505c)); roof.position.y = 14.25;
+    const winM = new THREE.MeshBasicMaterial({ color:0xffe9a8 });
+    for (let f = 0; f < 4; f++) for (const side of [-1, 1]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(t.w - 3, 1), winM);
+      win.position.set(0, 2.5 + f * 3.2, side * (t.d/2 + 0.06));
+      if (side < 0) win.rotation.y = Math.PI;
+      g.add(win);
+    }
+    g.add(body, roof);
+  } else {
+    const body = box(t.w, 4, t.d, mat(t.color)); body.position.y = 2;
+    const roof = box(t.w + 1.2, 2.2, t.d + 1.2, mat(0x8a3a2a)); roof.position.y = 5.1; roof.rotation.z = 0;
+    const chim = box(0.7, 1.6, 0.7, mat(0x6a4a3a)); chim.position.set(t.w*0.3, 5.4, -t.d*0.2);
+    g.add(body, roof, chim);
+  }
+  const door = box(1.4, 2.2, 0.15, mat(0x0c0e14)); door.position.set(0, 1.1, t.d/2 + 0.08);
+  g.add(door);
+  return g;
+}
+function spawnHouseMeshes(animate) {
+  for (const h of houseMeshes) worldGroup.remove(h);
+  houseMeshes.length = 0;
+  (state.houses || []).forEach((h, i) => {
+    const t = HOUSE_TYPES.find(x => x.type === h.type);
+    if (!t) return;
+    const slot = HOUSE_SLOTS[h.slot] || HOUSE_SLOTS[i % HOUSE_SLOTS.length];
+    const mesh = buildHouseMesh(t);
+    mesh.position.set(slot.x, 0, slot.z);
+    mesh.rotation.y = (h.slot % 2) * Math.PI;
+    worldGroup.add(mesh);
+    houseMeshes.push(mesh);
+    clearCollidersNear(slot.x, slot.z, 12);
+    addCollider(slot.x, slot.z, t.w + 1, t.d + 1);
+    if (animate) startConstruction(mesh, t.type === 'block' ? 8 : 6);
+  });
+}
+function houseRent() {
+  return (state.houses || []).reduce((a, h) => {
+    const t = HOUSE_TYPES.find(x => x.type === h.type);
+    return a + (t ? t.rent : 0);
+  }, 0);
+}
+function buyHouse(type, free) {
+  const t = HOUSE_TYPES.find(x => x.type === type);
+  if (!t) return;
+  if (!free && state.money < t.cost) { toast('❌ ' + t.name + ' kostet ' + fmtMoney(t.cost) + '!'); return; }
+  const used = (state.houses || []).map(h => h.slot);
+  const slot = HOUSE_SLOTS.findIndex((_, i) => !used.includes(i));
+  if (slot < 0) { toast('❌ Keine Bauplätze mehr frei — die Stadt ist voll!'); return; }
+  if (!free) state.money -= t.cost;
+  state.houses.push({ type, slot });
+  spawnHouseMeshes(true);
+  toast('🏗️ ' + t.name + ' wird gebaut… live am Bauplatz! Danach +$' + t.rent.toFixed(2) + '/s Miete.', 'gold');
+}
+
 /* ---------------- Hauptschleife ---------------- */
 
 state = freshState();
@@ -1988,6 +2526,7 @@ API.ping().then(setMenuStatus);
 let last = performance.now();
 let marketAcc = 0, mineAcc = 0, lastInc = 0, lastPow = 0;
 let dayT = 0.35;
+function setDayTime(v) { dayT = ((v % 1) + 1) % 1; }
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -2041,12 +2580,19 @@ function animate(now) {
       const it = nearestInteractable();
       if (it) lbl = it.label;
       else if (nearestCar() >= 0) lbl = 'E — Einsteigen';
+      else if (state.penthouse) {
+        const lp = penthouseLiftPos();
+        if (Math.hypot(player.x - lp.x, player.z - lp.z) < 4)
+          lbl = player.y > 5 ? 'E — Lift runter' : 'E — Penthouse-Dachterrasse';
+      }
     }
     if (lbl) { $('prompt').classList.remove('hidden'); $('promptTxt').textContent = lbl; }
     else $('prompt').classList.add('hidden');
   } else $('prompt').classList.add('hidden');
 
   updatePlayer(dt);
+  updateConstructions(dt);   // Live-Bauanimationen
+  updateWorkers(dt);         // Mitarbeiter laufen über den Hof
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);

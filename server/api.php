@@ -14,10 +14,19 @@ const FEE = 0.005;
 const DB_FILE = __DIR__ . '/data.sqlite';
 
 $COINS = [
-  'BTQ'  => ['base' => 60000, 'vol' => 0.004, 'drift' => 0.00025, 'name' => 'Bitquartz'],
-  'ETR'  => ['base' => 3500,  'vol' => 0.006, 'drift' => 0.00030, 'name' => 'Etherium'],
-  'SOLR' => ['base' => 120,   'vol' => 0.011, 'drift' => 0.00040, 'name' => 'Solarana'],
-  'DOGZ' => ['base' => 0.08,  'vol' => 0.020, 'drift' => 0.00020, 'name' => 'DogeZilla'],
+  // Blue Chips
+  'BTQ'  => ['base' => 60000,   'vol' => 0.004,  'drift' => 0.00025, 'name' => 'Bitquartz',  'cat' => 'Blue Chip'],
+  'ETR'  => ['base' => 3500,    'vol' => 0.006,  'drift' => 0.00030, 'name' => 'Etherium',   'cat' => 'Blue Chip'],
+  'STBL' => ['base' => 1,       'vol' => 0.0006, 'drift' => 0,       'name' => 'StableCoin', 'cat' => 'Stable'],
+  // Growth
+  'SOLR' => ['base' => 120,     'vol' => 0.011,  'drift' => 0.00040, 'name' => 'Solarana',   'cat' => 'Growth'],
+  'AXLR' => ['base' => 42,      'vol' => 0.013,  'drift' => 0.00045, 'name' => 'Axelarion',  'cat' => 'Growth'],
+  'RNKR' => ['base' => 8.5,     'vol' => 0.015,  'drift' => 0.00035, 'name' => 'Ronkoin',    'cat' => 'Growth'],
+  'LNKW' => ['base' => 15,      'vol' => 0.010,  'drift' => 0.00028, 'name' => 'LinkWave',   'cat' => 'Growth'],
+  // Memecoins
+  'DOGZ' => ['base' => 0.08,    'vol' => 0.020,  'drift' => 0.00020, 'name' => 'DogeZilla',  'cat' => 'Meme'],
+  'PEPZ' => ['base' => 0.0031,  'vol' => 0.028,  'drift' => 0.00018, 'name' => 'PepeZap',    'cat' => 'Meme'],
+  'FROG' => ['base' => 0.00042, 'vol' => 0.034,  'drift' => 0.00015, 'name' => 'FrogCoin',   'cat' => 'Meme'],
 ];
 
 $NEWS = [
@@ -25,10 +34,20 @@ $NEWS = [
   [+1, 'Großer Fonds kauft {C} — Analysten euphorisch.'],
   [+1, 'Celeb-Tweet befeuert {C} — Kurs explodiert.'],
   [+1, 'Netzwerk-Upgrade von {C} erfolgreicher als erwartet.'],
+  [+1, '{C}ETF genehmigt! Wall Street jubelt.'],
+  [+1, 'Städtischer Stromkonzern akzeptiert jetzt {C} als Zahlungsmittel.'],
+  [+1, 'Auserwählter Validator-Pool verdoppelt {C}-Staking-Rendite.'],
+  [+1, 'Hedgefonds-Chef: "{C} ist das Asset des Jahrzehnts."'],
+  [+1, 'Neue Mining-Rig-Generation macht {C} populärer denn je.'],
   [-1, 'Hackerangriff auf Börse — {C} stürzt ab!'],
   [-1, 'Regulierungsbehörde prüft {C} — Unsicherheit wächst.'],
   [-1, 'Whale wirft massive {C}-Menge auf den Markt.'],
   [-1, 'FUD-Welle: {C} unter Druck.'],
+  [-1, 'Chef-Entwickler von {C} tritt überraschend zurück.'],
+  [-1, 'Börsenaufsicht verhängt Strafe gegen {C}-Foundation.'],
+  [-1, 'Gerücht: 51 %-Angriff auf {C}-Netzwerk?'],
+  [-1, 'Krypto-YouTube-Kanal verkauft heimlich seine {C}-Position — Community empört.'],
+  [-1, 'Strompreise steigen — Miner werfen {C}-Maschinen auf den Markt.'],
 ];
 
 /* ---------- DB ---------- */
@@ -79,10 +98,11 @@ function currentUser(): ?array {
   return $u ?: null;
 }
 function freshState(): array {
+  $coins = [];
+  foreach ($GLOBALS['COINS'] as $sym => $c) $coins[$sym] = ['hold' => 0, 'avg' => 0];
   return [
     'money' => 500, 'minedCoin' => 'BTQ', 'gridLevel' => 0, 'playSeconds' => 0,
-    'coins' => ['BTQ'=>['hold'=>0,'avg'=>0], 'ETR'=>['hold'=>0,'avg'=>0],
-                'SOLR'=>['hold'=>0,'avg'=>0], 'DOGZ'=>['hold'=>0,'avg'=>0]],
+    'coins' => $coins,
     'rigs' => [], 'buildings' => [],
   ];
 }
@@ -92,12 +112,19 @@ function getState(int $uid): array {
   $st->execute([$uid]);
   $row = $st->fetch(PDO::FETCH_ASSOC);
   if (!$row) { $s = freshState(); saveState($uid, $s); return $s; }
-  return json_decode($row['data'], true) ?: freshState();
+  $s = json_decode($row['data'], true) ?: freshState();
+  // Neu hinzugekommene Coins nachträglich in alte Spielstände einfügen
+  if (!isset($s['coins']) || !is_array($s['coins'])) $s['coins'] = [];
+  foreach ($GLOBALS['COINS'] as $sym => $c) {
+    if (!isset($s['coins'][$sym]) || !is_array($s['coins'][$sym])) $s['coins'][$sym] = ['hold' => 0, 'avg' => 0];
+  }
+  return $s;
 }
 function saveState(int $uid, array $s): void {
   global $db;
   // Grund-Validierung: keine negativen Werte durch Manipulation
   $s['money'] = max(0.0, (float)($s['money'] ?? 0));
+  $s['bank'] = max(0.0, (float)($s['bank'] ?? 0));
   foreach (($s['coins'] ?? []) as $k => $c) {
     if (!is_array($c)) unset($s['coins'][$k]);
     else $s['coins'][$k]['hold'] = max(0.0, (float)($c['hold'] ?? 0));
@@ -134,18 +161,42 @@ function advanceMarket(): void {
     return;
   }
   $ticks = min(MAX_TICKS_PER_CALL, max(0, $now - $last));
-  if ($ticks <= 0) return;
+  if ($ticks <= 0) { // trotzdem fehlende Coins (nach Update) anlegen
+    foreach ($COINS as $sym => $c) {
+      $db->prepare('INSERT OR IGNORE INTO market(sym, price, hist, trend, trend_left) VALUES(?,?,?,?,0)')
+         ->execute([$sym, $c['base'], json_encode([$c['base']]), 0]);
+    }
+    return;
+  }
+  foreach ($COINS as $sym => $c) {
+    $db->prepare('INSERT OR IGNORE INTO market(sym, price, hist, trend, trend_left) VALUES(?,?,?,?,0)')
+       ->execute([$sym, $c['base'], json_encode([$c['base']]), 0]);
+  }
   $rows = $db->query('SELECT * FROM market')->fetchAll(PDO::FETCH_ASSOC);
   foreach ($rows as $r) {
     $price = (float)$r['price'];
     $hist = json_decode($r['hist'], true) ?: [];
     $trend = (float)$r['trend']; $trendLeft = (int)$r['trend_left'];
     $vol = $COINS[$r['sym']]['vol']; $drift = $COINS[$r['sym']]['drift'];
+    $cat = $COINS[$r['sym']]['cat'] ?? 'Growth';
+    $base = $COINS[$r['sym']]['base'];
     for ($i = 0; $i < $ticks; $i++) {
       $d = $drift + ($trendLeft > 0 ? $trend : 0);
       if ($trendLeft > 0) $trendLeft--;
       $price *= exp($d + $vol * (mt_rand() / mt_getrandmax() * 2 - 1) * 1.7);
-      $price = max($price, $COINS[$r['sym']]['base'] * 0.02);
+      // Seltene Pump-/Crash-Events (Memecoins häufiger)
+      $pPump = $cat === 'Meme' ? 0.0022 : ($cat === 'Growth' ? 0.0012 : 0.0006);
+      if (mt_rand() / mt_getrandmax() < $pPump) {
+        $up = mt_rand(0, 1) === 1;
+        $mag = 0.06 + mt_rand() / mt_getrandmax() * 0.14;
+        $price *= exp($up ? $mag : -$mag);
+        $trend = ($up ? 1 : -1) * $mag / 40;
+        $trendLeft = 40;
+      }
+      // Mean-Reversion zur Basis
+      if ($price > $base * 4) $price *= 1 - 0.0008;
+      if ($price < $base * 0.25) $price *= 1 + 0.0008;
+      $price = max($price, $base * 0.02);
       $hist[] = $price;
     }
     if (count($hist) > 300) $hist = array_slice($hist, -300);
@@ -234,7 +285,7 @@ switch ($action) {
     $st->execute([$sym]);
     $price = (float)$st->fetchColumn();
     $s = getState((int)$u['id']);
-    $co = $s['coins'][$sym];
+    $co = $s['coins'][$sym] ?? ['hold' => 0, 'avg' => 0];
     $msg = '';
     if ($side === 'buy') {
       $val = min($usd, $s['money']);
