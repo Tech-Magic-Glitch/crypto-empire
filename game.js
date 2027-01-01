@@ -1795,6 +1795,20 @@ function setMenuStatus() {
   const sc = $('serverConnect');
   if (sc) sc.classList.toggle('hidden', !!API.online); // nur zeigen, wenn kein Server da ist
 }
+/* Keine Leerzeichen: Eingabefelder filtern Leerzeichen live heraus
+   (Handy-Keyboard autocorrect fügt sonst gerne welche ein) */
+(function noSpaces() {
+  const au = $('authUser');
+  if (au) au.addEventListener('input', () => {
+    const clean = au.value.replace(/\s+/g, '');
+    if (clean !== au.value) au.value = clean;
+  });
+  const sa = $('srvAddr');
+  if (sa) sa.addEventListener('input', () => {
+    const clean = sa.value.replace(/\s+/g, '');
+    if (clean !== sa.value) sa.value = clean;
+  });
+})();
 $('btnLogin').onclick = async () => {
   $('authMsg').textContent = '';
   const d = await API.post('login', { user: $('authUser').value.trim(), pass: $('authPass').value });

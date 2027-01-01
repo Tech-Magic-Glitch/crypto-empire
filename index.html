@@ -232,12 +232,12 @@
   <div id="account">
     <div id="accStatus">Prüfe Server…</div>
     <div id="serverConnect" class="hidden">
-      <input id="srvAddr" placeholder="IP des Server-PCs, z.B. 192.168.0.55" inputmode="url" autocomplete="off">
+      <input id="srvAddr" placeholder="IP des Server-PCs, z.B. 192.168.0.55" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button class="btn" id="btnSrvGo">🖥️ Über eigenen Server spielen</button>
       <div class="dlHint">Server-PC läuft (SERVER-STARTEN.bat / bash server-starten.sh) und zeigt eine IP wie 192.168.x.x — Handy &amp; PC im <b>selben WLAN</b>. Es öffnet sich die Seite direkt vom Server: <b>vollem Modus</b> mit Accounts &amp; Multiplayer.<br>Klappt der Aufruf nicht? <b>SERVER-STARTEN.bat einmal als Administrator starten</b> (gibt den Port in der Windows-Firewall frei) — nicht die VMware-IP nehmen!</div>
     </div>
     <div id="authForm" class="hidden">
-      <input id="authUser" placeholder="Benutzername (3–20 Zeichen)" maxlength="20">
+      <input id="authUser" placeholder="Benutzername (3–20, keine Leerzeichen)" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       <input id="authPass" type="password" placeholder="Passwort (min. 6 Zeichen)">
       <div id="authBtns">
         <button class="btn primary" id="btnRegister">Account erstellen</button>
@@ -373,6 +373,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=21"></script>
+<script src="./game.js?v=22"></script>
 </body>
 </html>
