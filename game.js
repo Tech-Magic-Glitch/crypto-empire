@@ -333,6 +333,10 @@ function resolveCollisions() {
   }
 }
 
+/* Straßenraster (Modul-Scope: auch für NPCs) */
+const ROADS_X = [-150, -90, -30, 30, 90, 150];
+const ROADS_Z = [-98, -38, 22, 82, 142];
+
 function buildWorld() {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), mat(0x455060));
   ground.rotation.x = -Math.PI/2;
@@ -340,9 +344,7 @@ function buildWorld() {
 
   /* Straßenraster */
   const roadM = mat(0x2e3542);
-  const xs = [-150, -90, -30, 30, 90, 150];
-  const zs = [-98, -38, 22, 82, 142];
-  for (const z of zs) {
+  for (const z of ROADS_Z) {
     const r = new THREE.Mesh(new THREE.PlaneGeometry(700, 10), roadM);
     r.rotation.x = -Math.PI/2; r.position.set(0, 0.02, z);
     worldGroup.add(r);
@@ -350,7 +352,7 @@ function buildWorld() {
       const l = box(6, 0.01, 0.35, mat(0x8a92a5)); l.position.set(x, 0.03, z); worldGroup.add(l);
     }
   }
-  for (const x of xs) {
+  for (const x of ROADS_X) {
     const r = new THREE.Mesh(new THREE.PlaneGeometry(10, 700), roadM);
     r.rotation.x = -Math.PI/2; r.position.set(x, 0.02, 0);
     worldGroup.add(r);
@@ -441,19 +443,51 @@ function buildShop(key) {
   const s = SHOP[key];
   const g = new THREE.Group();
   const wallC = new THREE.Color(s.color).lerp(new THREE.Color(0xffffff), 0.45);
-  const body = box(14, 8, 10, mat(wallC.getHex())); body.position.y = 4;
-  const roof = box(14.6, 0.4, 10.6, mat(0xf2f2f2)); roof.position.y = 8.2;
-  const door = box(2.2, 3.2, 0.15, mat(0x0c0e14)); door.position.set(0, 1.6, 5.05);
+  const wallM = mat(wallC.getHex());
+  const W = 14, D = 10, H = 8, T = 0.35;
+  /* Begehbare Wände mit Türlücke vorne in der Mitte */
+  const back  = box(W, H, T, wallM); back.position.set(0, H/2, -D/2);
+  const left  = box(T, H, D, wallM); left.position.set(-W/2, H/2, 0);
+  const right = box(T, H, D, wallM); right.position.set(W/2, H/2, 0);
+  const gap = 3.2;
+  const segW = (W - gap) / 2;
+  const frontL = box(segW, H, T, wallM); frontL.position.set(-(gap/2 + segW/2), H/2, D/2);
+  const frontR = box(segW, H, T, wallM); frontR.position.set(gap/2 + segW/2, H/2, D/2);
+  const lintel = box(gap, H - 3.4, T, wallM); lintel.position.set(0, 3.4 + (H - 3.4)/2, D/2);
+  const roof = box(W + 0.6, 0.4, D + 0.6, mat(0xf2f2f2)); roof.position.y = H + 0.2;
+  const door = box(2.2, 3.2, 0.15, mat(0x0c0e14)); door.position.set(0, 1.6, D/2 + 0.1);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5),
     new THREE.MeshBasicMaterial({ map: signTexture(s.name, '— Einkaufen —', s.color) }));
-  sign.position.set(0, 6.6, 5.08);
+  sign.position.set(0, 6.6, D/2 + 0.13);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.25),
     new THREE.MeshBasicMaterial({ color: s.color }));
-  glow.position.set(0, 3.5, 5.06);
-  g.add(body, roof, door, sign, glow);
+  glow.position.set(0, 3.5, D/2 + 0.11);
+  /* Innenraum: Boden, Theke, Regale, Deckenlicht, Kassierer */
+  const floor = box(W - 0.7, 0.06, D - 0.7, mat(0x22262f)); floor.position.y = 0.05;
+  const counter = box(5.5, 1.05, 1.1, mat(0x3c4250)); counter.position.set(-3, 0.55, -3);
+  const counterTop = box(5.8, 0.1, 1.3, mat(s.color)); counterTop.position.set(-3, 1.12, -3);
+  const shelf1 = box(4.5, 0.5, 1, mat(0x2a2f3a)); shelf1.position.set(4, 0.3, -4);
+  const shelf2 = shelf1.clone(); shelf2.position.set(4, 0.9, -4);
+  const shelf3 = box(1, 2.2, 4.5, mat(0x2a2f3a)); shelf3.position.set(6.2, 1.1, 1);
+  const ceilGlow = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, D - 2),
+    new THREE.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.08 }));
+  ceilGlow.rotation.x = Math.PI/2; ceilGlow.position.y = H - 0.5;
+  const cashier = buildWorkerMesh(0x2fa864);
+  cashier.position.set(-3, 0, -4.2);
+  g.add(back, left, right, frontL, frontR, lintel, roof, door, sign, glow,
+        floor, counter, counterTop, shelf1, shelf2, shelf3, ceilGlow, cashier);
   g.position.set(s.x, 0, s.z + 5);
   worldGroup.add(g);
-  addCollider(s.x, s.z + 5, 14, 10);   // Hitbox: Shop-Gebäude
+  /* Hitboxen: jede Wand einzeln, Türlücke bleibt frei — Laden ist begehbar! */
+  const gx = s.x, gz = s.z + 5;
+  addCollider(gx, gz - D/2, W, T);                    // Rückwand
+  addCollider(gx - W/2, gz, T, D);                    // links
+  addCollider(gx + W/2, gz, T, D);                    // rechts
+  addCollider(gx - (gap/2 + segW/2), gz + D/2, segW, T);   // vorne links
+  addCollider(gx + (gap/2 + segW/2), gz + D/2, segW, T);   // vorne rechts
+  addCollider(gx - 3, gz - 3, 5.5, 1.1);              // Theke
+  addCollider(gx + 4, gz - 4, 4.5, 1);                // Regal
+  addCollider(gx + 6.2, gz + 1, 1, 4.5);              // Seitenregal
 }
 
 function buildStarterDesk() {
@@ -2516,11 +2550,60 @@ function buyHouse(type, free) {
   toast('🏗️ ' + t.name + ' wird gebaut… live am Bauplatz! Danach +$' + t.rent.toFixed(2) + '/s Miete.', 'gold');
 }
 
+/* ---------------- NPCs (Passanten in der Stadt) ---------------- */
+
+const NPC_SHIRTS = [0xf2a48c, 0x8fc3f2, 0x9fd89f, 0xf2d98c, 0xd0a4f2, 0xff7d95, 0x7dd8c0, 0xf2f2f2];
+const npcMeshes = [];
+function spawnNPCs(n) {
+  for (const m of npcMeshes) worldGroup.remove(m);
+  npcMeshes.length = 0;
+  for (let i = 0; i < n; i++) {
+    const m = buildWorkerMesh(NPC_SHIRTS[i % NPC_SHIRTS.length]);
+    const ix = Math.floor(Math.random() * ROADS_X.length);
+    const iz = Math.floor(Math.random() * ROADS_Z.length);
+    m.position.set(ROADS_X[ix], 0, ROADS_Z[iz]);
+    m.userData = { ix, iz, speed: 1.6 + Math.random() * 1.2, tx: 0, tz: 0 };
+    npcPickTarget(m);
+    worldGroup.add(m);
+    npcMeshes.push(m);
+  }
+}
+function npcPickTarget(m) {
+  // Nächste Kreuzung auf dem Raster: eine Kreuzung weiter auf derselben Straße
+  const u = m.userData;
+  const alongZ = Math.random() < 0.5;          // läuft entlang einer Nord-Süd-Straße?
+  const side = Math.random() < 0.5 ? -6.2 : 6.2;   // Gehweg statt Fahrbahn
+  const jitter = (Math.random() - 0.5) * 6;
+  if (alongZ) {
+    u.iz = Math.max(0, Math.min(ROADS_Z.length - 1, u.iz + (Math.random() < 0.5 ? 1 : -1)));
+    u.tx = ROADS_X[u.ix] + side + jitter;
+    u.tz = ROADS_Z[u.iz];
+  } else {
+    u.ix = Math.max(0, Math.min(ROADS_X.length - 1, u.ix + (Math.random() < 0.5 ? 1 : -1)));
+    u.tx = ROADS_X[u.ix];
+    u.tz = ROADS_Z[u.iz] + side + jitter;
+  }
+}
+function updateNPCs(dt) {
+  if (!npcMeshes.length) return;
+  for (const m of npcMeshes) {
+    const u = m.userData;
+    const dx = u.tx - m.position.x, dz = u.tz - m.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1.2) { npcPickTarget(m); continue; }
+    m.position.x += dx / d * u.speed * dt;
+    m.position.z += dz / d * u.speed * dt;
+    m.rotation.y = Math.atan2(dx, dz);
+    m.position.y = Math.abs(Math.sin(performance.now() / 130 + m.position.x)) * 0.05;
+  }
+}
+
 /* ---------------- Hauptschleife ---------------- */
 
 state = freshState();
 market = freshMarket();
 buildWorld();
+spawnNPCs(26);   // Passanten bevölkern die Stadt
 API.ping().then(setMenuStatus);
 
 let last = performance.now();
@@ -2593,6 +2676,7 @@ function animate(now) {
   updatePlayer(dt);
   updateConstructions(dt);   // Live-Bauanimationen
   updateWorkers(dt);         // Mitarbeiter laufen über den Hof
+  updateNPCs(dt);            // Passanten in der Stadt
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
