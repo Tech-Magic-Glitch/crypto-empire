@@ -417,7 +417,7 @@ function buildWorld() {
   const carColors = [0xb03a3a, 0x3a6ab0, 0x3ab06a, 0xb0a23a, 0x8a8a92];
   for (let i = 0; i < 16; i++) {
     const alongX = Math.random() < 0.5;
-    const road = alongX ? zs[Math.floor(Math.random()*zs.length)] : xs[Math.floor(Math.random()*xs.length)];
+    const road = alongX ? ROADS_Z[Math.floor(Math.random()*ROADS_Z.length)] : ROADS_X[Math.floor(Math.random()*ROADS_X.length)];
     const t = -260 + Math.random()*520;
     const car = new THREE.Group();
     const c = carColors[i % carColors.length];
