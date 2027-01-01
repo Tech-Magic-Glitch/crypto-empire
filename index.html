@@ -30,6 +30,9 @@
     transition:all .15s;letter-spacing:.5px}
   .btn:hover{border-color:var(--accent);color:#fff;transform:translateY(-1px)}
   .btn.primary{background:linear-gradient(90deg,#2563eb,#059669);border-color:#3b82f6}
+  a.btn.dl{display:inline-block;text-decoration:none;color:#9adcff;border-color:#4da3ff55}
+  a.btn.dl:hover{color:#fff;background:rgba(77,163,255,.15)}
+  .dlHint{color:var(--dim);font-size:12px;margin-top:2px;max-width:420px}
   #controls{margin-top:26px;color:var(--dim);font-size:13px;line-height:1.9;text-align:center}
   #controls b{color:var(--txt);background:var(--panel2);border:1px solid var(--line);
     padding:1px 7px;border-radius:4px;font-family:monospace}
@@ -211,6 +214,10 @@
   <h2>Vom Keller-PC zum Rechenzentrum — Trade in Shops, Mine, Baue.</h2>
   <button class="btn primary" id="btnPlay">🎮 Spielen</button>
   <button class="btn" id="btnContinue">Lokalen Spielstand fortsetzen</button>
+  <a class="btn dl" href="https://github.com/Tech-Magic-Glitch/crypto-empire/archive/refs/heads/main.zip" download>
+    ⬇️ Spiel herunterladen (ZIP für eigenen PC)
+  </a>
+  <div class="dlHint">ZIP entpacken → <b>SERVER-STARTEN.bat</b> doppelklicken → läuft offline mit Accounts &amp; Multiplayer im WLAN</div>
 
   <div id="account">
     <div id="accStatus">Prüfe Server…</div>
@@ -348,6 +355,6 @@
 </div>
 
 <script src="./lib/three.min.js"></script>
-<script src="./game.js?v=14"></script>
+<script src="./game.js?v=15"></script>
 </body>
 </html>
