@@ -296,13 +296,13 @@ scene.add(worldGroup);
 const ledMats = [];
 let boardCtx = null, boardTex = null;
 
-/* Shop-Positionen — über die ganze Stadt verteilt */
+/* Shop-Positionen — gleichmäßig über alle Stadtviertel verteilt */
 const SHOP = {
-  techmart: { x:-90, z:-38,  name:'TechMart',      color:'#4da3ff', tab:'build',  label:'Hardware kaufen (PC bauen)' },
-  boerse:   { x: 30, z: 22,  name:'BÖRSE',         color:'#ffc94d', tab:'trade',  label:'Kryptowährungen handeln' },
-  bauamt:   { x:150, z: 82,  name:'BAUAMT',        color:'#2fd573', tab:'estate', label:'Racks, Container & Stromnetz kaufen' },
-  autohaus: { x: 90, z:-98,  name:'AUTOHAUS',      color:'#ff7d95', tab:'garage', label:'Autos kaufen & fahren' },
-  bank:     { x:-150, z: 82, name:'BANK',          color:'#34d399', tab:'bank',   label:'Konto: Einzahlen, Zinsen kassieren' },
+  techmart: { x:-30, z:-38,  name:'TechMart',      color:'#4da3ff', tab:'build',  label:'Hardware kaufen (PC bauen)' },
+  boerse:   { x: 90, z: 22,  name:'BÖRSE',         color:'#ffc94d', tab:'trade',  label:'Kryptowährungen handeln' },
+  bauamt:   { x:-90, z: 22,  name:'BAUAMT',        color:'#2fd573', tab:'estate', label:'Racks, Container & Stromnetz kaufen' },
+  autohaus: { x:150, z:-38,  name:'AUTOHAUS',      color:'#ff7d95', tab:'garage', label:'Autos kaufen & fahren' },
+  bank:     { x: 90, z:142,  name:'BANK',          color:'#34d399', tab:'bank',   label:'Konto: Einzahlen, Zinsen kassieren' },
 };
 const PENTHOUSE_POS = { x:-30, z:142 };
 const CARS = [
@@ -366,6 +366,13 @@ function buildWorld() {
     for (const bz of blockZ) {
       if (Math.abs(bx) < 45 && bz === -8) continue;      // Basis+Shops frei
       if (bx === -180 && bz === 52) { buildPark(bx, bz); continue; }  // Park
+      // Freihalten der Shop-Grundstücke (keine Überlappung mit Ladenwänden)
+      let nearShop = false;
+      for (const key of Object.keys(SHOP)) {
+        const s = SHOP[key];
+        if (Math.abs(bx - s.x) < 55 && Math.abs(bz - (s.z + 5)) < 55) { nearShop = true; break; }
+      }
+      if (nearShop) continue;
       const n = 2 + Math.floor(Math.random()*3);
       for (let i = 0; i < n; i++) {
         const h = 10 + Math.random()*48;
